@@ -1,0 +1,382 @@
+export type WebRTCMode = 'default' | 'proxy-only-ice' | 'strict-block';
+
+export interface FingerprintConfig {
+  enabled: boolean;
+  canvasNoise: boolean;
+  audioNoise: boolean;
+  webglSpoof: boolean;
+  webglVendor: string;
+  webglRenderer: string;
+  platform: string;
+  hardwareConcurrency: number;
+  deviceMemory: number;
+  languages: string[];
+  screenWidth: number;
+  screenHeight: number;
+  timezone: string;
+  seed: number;
+}
+
+export interface CustomHeader {
+  id: string;
+  name: string;
+  value: string;
+  enabled: boolean;
+}
+
+export interface UpstreamProxyConfig {
+  enabled: boolean;
+  protocol: 'http' | 'https';
+  host: string;
+  port: number;
+  username?: string;
+  password?: string;
+}
+
+export interface ChallengeConfig {
+  autoPauseOnDetection: boolean;
+  stagingBypassEnabled: boolean;
+  stagingBypassHeader: string;
+  stagingBypassToken: string;
+  autoSaveSessionAfterSolve: boolean;
+}
+
+export interface CookieItem {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  expires?: number;
+  httpOnly?: boolean;
+  secure?: boolean;
+  sameSite?: 'Strict' | 'Lax' | 'None';
+}
+
+export interface SavedSessionState {
+  savedAt: string;
+  url: string;
+  cookies: CookieItem[];
+  localStorage: Record<string, string>;
+  sessionStorage: Record<string, string>;
+}
+
+export interface BrowserProfile {
+  id: string;
+  name: string;
+  environment: 'local' | 'staging' | 'production' | 'privacy';
+  userAgent: string;
+  viewportWidth: number;
+  viewportHeight: number;
+  webrtcMode: WebRTCMode;
+  fingerprint: FingerprintConfig;
+  customHeaders: CustomHeader[];
+  upstreamProxy: UpstreamProxyConfig;
+  challengeConfig: ChallengeConfig;
+  autoSaveSession: boolean;
+  offlineMode: boolean;
+  savedSession?: SavedSessionState;
+  updatedAt: string;
+}
+
+export interface NetworkLogEntry {
+  id: string;
+  timestamp: string;
+  method: string;
+  url: string;
+  host: string;
+  path: string;
+  status: number;
+  statusText: string;
+  type: 'http' | 'connect' | 'xhr' | 'document' | 'script' | 'asset';
+  source: 'proxy' | 'cdp';
+  route: string;
+  durationMs: number;
+  sizeBytes: number;
+  requestHeaders: Record<string, string>;
+  responseHeaders: Record<string, string>;
+  requestBody?: string;
+  responseBodySnippet?: string;
+  blocked?: boolean;
+  pluginTags?: string[];
+}
+
+export interface ConsoleLogEntry {
+  id: string;
+  timestamp: string;
+  level: 'info' | 'warn' | 'error' | 'debug';
+  source: 'browser' | 'proxy' | 'macro' | 'privacy' | 'vault';
+  message: string;
+  detail?: string;
+}
+
+export type MacroActionType = 'goto' | 'click' | 'fill' | 'press' | 'wait' | 'assertText' | 'pauseForChallenge' | 'screenshot';
+
+export interface MacroStep {
+  id: string;
+  action: MacroActionType;
+  selector?: string;
+  value?: string;
+  description: string;
+  enabled: boolean;
+}
+
+export interface AutomationSuite {
+  id: string;
+  name: string;
+  targetUrl: string;
+  steps: MacroStep[];
+  scriptCode: string;
+  generatedPlaywrightCode?: string;
+  updatedAt: string;
+}
+
+export interface PluginRule {
+  id: string;
+  urlPattern: string;
+  action: 'add-header' | 'remove-header' | 'block' | 'tag';
+  headerName?: string;
+  headerValue?: string;
+  tagLabel?: string;
+}
+
+export interface PluginDefinition {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  enabled: boolean;
+  builtIn: boolean;
+  networkRules: PluginRule[];
+  pageInitScript?: string;
+}
+
+export interface SessionRecordingMeta {
+  id: string;
+  title: string;
+  profileId: string;
+  profileName: string;
+  targetUrl: string;
+  durationMs: number;
+  sizeBytes: number;
+  createdAt: string;
+  mimeType: string;
+  dataUrl?: string;
+}
+
+export interface VaultStateSummary {
+  initialized: boolean;
+  unlocked: boolean;
+  hasCustomPassphrase: boolean;
+  algorithm: string;
+  lastSavedAt: string | null;
+}
+
+export interface WorkspaceSnapshot {
+  version: number;
+  activeProfileId: string;
+  profiles: BrowserProfile[];
+  suites: AutomationSuite[];
+  plugins: PluginDefinition[];
+  recordings: SessionRecordingMeta[];
+  scrapeConfig?: ScrapeConfig;
+  scriptMonitorConfig?: ScriptMonitorConfig;
+  extensions?: ChromiumExtension[];
+  loadTestSuites?: LoadTestSuite[];
+  loadTestHistory?: LoadTestRunSummary[];
+}
+
+export interface ExportBundle {
+  schemaVersion: number;
+  exportedAt: string;
+  encrypted: boolean;
+  payload?: WorkspaceSnapshot;
+  ciphertext?: {
+    salt: string;
+    iv: string;
+    tag: string;
+    data: string;
+  };
+}
+
+export interface UrlFilterRule {
+  id: string;
+  pattern: string;
+  enabled: boolean;
+  note?: string;
+}
+
+export interface ScrapeConfig {
+  enabled: boolean;
+  captureNetworkPayloads: boolean;
+  captureStorageChanges: boolean;
+  captureMessaging: boolean;
+  writeExternalFile: boolean;
+  logFileName: string;
+  excludedUrlRules: UrlFilterRule[];
+}
+
+export interface ScriptMonitorConfig {
+  enabled: boolean;
+  blockDynamicEval: boolean;
+  blockWasm: boolean;
+  blockInlineScripts: boolean;
+  blockBlobWorkers: boolean;
+  blockedUrlPatterns: string[];
+}
+
+export interface ScrapedNetworkRecord {
+  id: string;
+  timestamp: string;
+  direction: 'sent' | 'received' | 'exchange';
+  method: string;
+  url: string;
+  status?: number;
+  headers: Record<string, string>;
+  bodySnippet?: string;
+  sizeBytes: number;
+}
+
+export interface StorageChangeRecord {
+  id: string;
+  timestamp: string;
+  storageType: 'localStorage' | 'sessionStorage' | 'cookie' | 'indexedDB' | 'cacheStorage' | 'serviceWorker';
+  operation: 'set' | 'remove' | 'clear' | 'snapshot' | 'register' | 'update';
+  url: string;
+  key: string;
+  oldValue?: string;
+  newValue?: string;
+  detail?: string;
+}
+
+export interface MessagingRecord {
+  id: string;
+  timestamp: string;
+  transport: 'websocket' | 'postMessage' | 'broadcastChannel' | 'eventSource';
+  direction: 'sent' | 'received';
+  url: string;
+  payload: string;
+  opcode?: string;
+}
+
+export interface ScriptCompilationEvent {
+  id: string;
+  timestamp: string;
+  url: string;
+  kind: 'external-script' | 'inline-script' | 'eval' | 'new-function' | 'wasm' | 'worker-blob' | 'bundler-sourcemap';
+  language: 'JavaScript' | 'WebAssembly';
+  lengthBytes: number;
+  blocked: boolean;
+  sourceMapUrl?: string;
+  hash?: string;
+  snippet?: string;
+}
+
+export interface BrowserTabInfo {
+  id: string;
+  url: string;
+  title: string;
+  active: boolean;
+}
+
+export interface ChromiumExtension {
+  id: string;
+  name: string;
+  version: string;
+  manifestVersion: 2 | 3;
+  description: string;
+  permissions: string[];
+  hostPatterns: string[];
+  contentScriptJs: string;
+  enabled: boolean;
+  builtIn: boolean;
+  folderName: string;
+}
+
+export interface LoadTestRequestTarget {
+  id: string;
+  name: string;
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body?: string;
+  enabled: boolean;
+}
+
+export interface LoadTestConfig {
+  suiteName: string;
+  concurrency: number;
+  totalRequests: number;
+  timeoutMs: number;
+  delayBetweenRequestsMs: number;
+  respectProfileHeaders: boolean;
+  targets: LoadTestRequestTarget[];
+}
+
+export interface LoadTestSample {
+  seq: number;
+  timestamp: string;
+  targetId: string;
+  method: string;
+  url: string;
+  status: number;
+  durationMs: number;
+  sizeBytes: number;
+  rateLimited: boolean;
+  retryAfter?: string;
+  error?: string;
+}
+
+export interface LoadTestEndpointStats {
+  targetId: string;
+  method: string;
+  url: string;
+  count: number;
+  success2xx: number;
+  rateLimited429: number;
+  errors: number;
+  avgMs: number;
+  p95Ms: number;
+  maxMs: number;
+}
+
+export interface LoadTestLatencyBucket {
+  label: string;
+  count: number;
+}
+
+export interface LoadTestRunSummary {
+  id: string;
+  suiteName: string;
+  status: 'running' | 'completed' | 'aborted';
+  startedAt: string;
+  endedAt?: string;
+  elapsedMs: number;
+  concurrency: number;
+  plannedRequests: number;
+  completedRequests: number;
+  success2xx: number;
+  redirect3xx: number;
+  clientError4xx: number;
+  rateLimited429: number;
+  serverError5xx: number;
+  networkErrors: number;
+  minMs: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+  requestsPerSec: number;
+  statusCounts: Record<string, number>;
+  endpointStats: LoadTestEndpointStats[];
+  latencyBuckets: LoadTestLatencyBucket[];
+  recentSamples: LoadTestSample[];
+}
+
+export interface LoadTestSuite {
+  id: string;
+  name: string;
+  config: LoadTestConfig;
+  updatedAt: string;
+}
