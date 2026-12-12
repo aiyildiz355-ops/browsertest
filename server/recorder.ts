@@ -1,9 +1,18 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { buildFfmpegCandidatePaths } from '../src/shared/electronConfig';
 import type { SessionRecordingMeta } from '../src/shared/types';
 
-const FFMPEG_BIN = process.env.FFMPEG_PATH || '/ms-playwright/ffmpeg-1011/ffmpeg-linux';
+function resolveFfmpegExecutable(): string {
+  const candidates = buildFfmpegCandidatePaths(process.platform, process.env);
+  for (const candidate of candidates) {
+    if ((candidate.includes('/') || candidate.includes('\\')) && fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return process.env.FFMPEG_PATH?.trim() || 'ffmpeg';
+}
 
 export class SessionVideoRecorder {
   private readonly recordingsDir: string;
@@ -82,7 +91,7 @@ export class SessionVideoRecorder {
     };
 
     this.ffmpegProc = spawn(
-      FFMPEG_BIN,
+      resolveFfmpegExecutable(),
       [
         '-y',
         '-f',

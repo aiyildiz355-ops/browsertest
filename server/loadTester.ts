@@ -26,6 +26,10 @@ export class LoadTestRunner extends EventEmitter {
     this.localOrigin = localOrigin;
   }
 
+  public setLocalOrigin(origin: string): void {
+    this.localOrigin = origin;
+  }
+
   public isRunning(): boolean {
     return this.activeRunId !== null;
   }

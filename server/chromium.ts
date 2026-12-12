@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import WebSocket from 'ws';
+import { buildChromiumCandidatePaths } from '../src/shared/electronConfig';
 import {
   buildExtensionInitScripts,
   buildPrivacyInitScript,
@@ -29,8 +30,21 @@ import type {
   StorageChangeRecord,
 } from '../src/shared/types';
 
-const CHROMIUM_EXECUTABLE =
-  process.env.CHROMIUM_EXECUTABLE_PATH || '/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell';
+function resolveChromiumExecutable(): string {
+  const explicit = process.env.CHROMIUM_EXECUTABLE_PATH?.trim();
+  if (explicit && !explicit.includes('/') && !explicit.includes('\\')) {
+    return explicit;
+  }
+  const candidates = buildChromiumCandidatePaths(process.platform, process.env);
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error(
+    `No Chromium executable found (checked ${candidates.slice(0, 4).join(', ')}). Install Chrome/Chromium or set CHROMIUM_EXECUTABLE_PATH.`,
+  );
+}
 
 let cdpLogSeq = 0;
 let tabCounter = 0;
@@ -230,6 +244,7 @@ export class ChromiumEngine extends EventEmitter {
   constructor(options: {
     proxyPort: number;
     localOrigin: string;
+    profilesRootDir?: string;
     initialProfile: BrowserProfile;
     initialPlugins: PluginDefinition[];
     initialScrapeConfig: ScrapeConfig;
@@ -237,7 +252,7 @@ export class ChromiumEngine extends EventEmitter {
     initialExtensions: ChromiumExtension[];
   }) {
     super();
-    this.profilesRootDir = path.resolve(process.cwd(), 'data', 'browser-profiles');
+    this.profilesRootDir = path.resolve(options.profilesRootDir || path.join(process.cwd(), 'data', 'browser-profiles'));
     fs.mkdirSync(this.profilesRootDir, { recursive: true });
     this.proxyPort = options.proxyPort;
     this.localOrigin = options.localOrigin;
@@ -246,6 +261,10 @@ export class ChromiumEngine extends EventEmitter {
     this.scrapeConfig = options.initialScrapeConfig;
     this.scriptMonitorConfig = options.initialScriptMonitorConfig;
     this.extensions = options.initialExtensions;
+  }
+
+  public setLocalOrigin(origin: string): void {
+    this.localOrigin = origin;
   }
 
   private getActiveTab(): TabSession | undefined {
@@ -324,7 +343,8 @@ export class ChromiumEngine extends EventEmitter {
       );
     }
 
-    this.proc = spawn(CHROMIUM_EXECUTABLE, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const executable = resolveChromiumExecutable();
+    this.proc = spawn(executable, args, { stdio: ['ignore', 'pipe', 'pipe'] });
 
     this.debugPort = await new Promise<number>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('Timed out waiting for Chromium DevTools port')), 12000);

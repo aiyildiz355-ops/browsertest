@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { createServer as createViteServer } from 'vite';
 import { ChromiumEngine } from './server/chromium';
 import { ExtensionStore } from './server/extensions';
 import { generateAutomatedTestSuite } from './server/gemini';
@@ -21,6 +20,7 @@ import {
   createDefaultScriptMonitorConfig,
   createInitialWorkspaceSnapshot,
 } from './src/shared/defaults';
+import { resolveDataDir } from './src/shared/electronConfig';
 import {
   parseAutomationScript,
   shouldScrapeUrl,
@@ -49,8 +49,22 @@ import type {
   WorkspaceSnapshot,
 } from './src/shared/types';
 
-const PORT = 3000;
-const LOCAL_ORIGIN = `http://127.0.0.1:${PORT}`;
+export interface WorkbenchServerOptions {
+  port?: number;
+  host?: string;
+  dataDir?: string;
+  staticDir?: string;
+  production?: boolean;
+  registerSignalHandlers?: boolean;
+}
+
+export interface WorkbenchServerHandle {
+  port: number;
+  origin: string;
+  proxyPort: number;
+  dataDir: string;
+  shutdown: () => Promise<void>;
+}
 
 function ensureSnapshotDefaults(ws: WorkspaceSnapshot): WorkspaceSnapshot {
   return {
@@ -63,11 +77,27 @@ function ensureSnapshotDefaults(ws: WorkspaceSnapshot): WorkspaceSnapshot {
   };
 }
 
-async function bootstrap() {
+export async function startWorkbenchServer(
+  options: WorkbenchServerOptions = {},
+): Promise<WorkbenchServerHandle> {
+  const requestedPort = options.port ?? Number(process.env.PORT || 3000);
+  const host = options.host ?? '0.0.0.0';
+  const isProduction = options.production ?? process.env.NODE_ENV === 'production';
+  const dataDir = path.resolve(
+    resolveDataDir({
+      explicitDataDir: options.dataDir,
+      envDataDir: process.env.PRISMQA_DATA_DIR,
+      cwd: process.cwd(),
+    }),
+  );
+  fs.mkdirSync(dataDir, { recursive: true });
+
+  let localOrigin = `http://127.0.0.1:${requestedPort || 3000}`;
+
   const app = express();
   app.use(express.json({ limit: '25mb' }));
 
-  const vault = new EncryptedVaultStore();
+  const vault = new EncryptedVaultStore(dataDir);
   let offlineMemorySnapshot: WorkspaceSnapshot = ensureSnapshotDefaults(
     vault.getSnapshot() || createInitialWorkspaceSnapshot(),
   );
@@ -93,8 +123,8 @@ async function bootstrap() {
     getActiveSnapshot().scriptMonitorConfig || createDefaultScriptMonitorConfig();
   const getExtensions = (): ChromiumExtension[] => getActiveSnapshot().extensions || createDefaultExtensions();
 
-  const scrapeLogger = new ScrapeLogger();
-  const extensionStore = new ExtensionStore();
+  const scrapeLogger = new ScrapeLogger(path.join(dataDir, 'scrapes'));
+  const extensionStore = new ExtensionStore(path.join(dataDir, 'extensions'));
   extensionStore.syncAll(getExtensions());
 
   const proxyServer = new MiddlemanProxyServer(getActiveProfile, getPlugins);
@@ -102,7 +132,8 @@ async function bootstrap() {
 
   const chromium = new ChromiumEngine({
     proxyPort,
-    localOrigin: LOCAL_ORIGIN,
+    localOrigin,
+    profilesRootDir: path.join(dataDir, 'browser-profiles'),
     initialProfile: getActiveProfile(),
     initialPlugins: getPlugins(),
     initialScrapeConfig: getScrapeConfig(),
@@ -178,8 +209,8 @@ async function bootstrap() {
     broadcastWs({ type: 'tabs', payload });
   });
 
-  const recorder = new SessionVideoRecorder();
-  const loadTester = new LoadTestRunner(LOCAL_ORIGIN);
+  const recorder = new SessionVideoRecorder(path.join(dataDir, 'recordings'));
+  const loadTester = new LoadTestRunner(localOrigin);
 
   loadTester.on('progress', (summary: LoadTestRunSummary) => {
     broadcastWs({ type: 'load-test-progress', payload: summary });
@@ -1057,13 +1088,14 @@ async function bootstrap() {
   });
 
   // Mount Vite middleware in development or static dist in production
-  if (process.env.NODE_ENV === 'production') {
-    const distDir = path.resolve(process.cwd(), 'dist');
+  if (isProduction) {
+    const distDir = path.resolve(options.staticDir || process.env.PRISMQA_STATIC_DIR || path.join(process.cwd(), 'dist'));
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -1071,36 +1103,84 @@ async function bootstrap() {
     app.use(vite.middlewares);
   }
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`PrismQA Workbench listening on http://0.0.0.0:${PORT} (Middleman Proxy :${proxyPort})`);
-    // Boot real Chromium engine in background so server responds immediately
-    void chromium
-      .launch(getActiveProfile(), getPlugins(), '/sandbox/shop')
-      .then(() => {
-        broadcastWs({ type: 'state-sync', payload: getStatePayload() });
-      })
-      .catch((err) => {
-        pushConsole({
-          id: `boot-err-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          level: 'error',
-          source: 'browser',
-          message: `Chromium launch warning: ${err instanceof Error ? err.message : String(err)}`,
-        });
-      });
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    loadTester.stop();
+    await chromium.stop().catch(() => undefined);
+    await proxyServer.stop().catch(() => undefined);
+    for (const client of clients) {
+      try {
+        client.close();
+      } catch {
+        // Ignore
+      }
+    }
+    await Promise.all([
+      new Promise<void>((resolve) => wss.close(() => resolve())),
+      new Promise<void>((resolve) => wssEcho.close(() => resolve())),
+      new Promise<void>((resolve) => httpServer.close(() => resolve())),
+    ]);
+  };
+
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: Error) => {
+      httpServer.off('error', onError);
+      reject(err);
+    };
+    httpServer.once('error', onError);
+    httpServer.listen(requestedPort, host, () => {
+      httpServer.off('error', onError);
+      resolve();
+    });
   });
 
-  const shutdown = async () => {
-    loadTester.stop();
-    await chromium.stop();
-    await proxyServer.stop();
-    process.exit(0);
+  const addr = httpServer.address();
+  const actualPort = typeof addr === 'object' && addr ? addr.port : requestedPort;
+  localOrigin = `http://127.0.0.1:${actualPort}`;
+  chromium.setLocalOrigin(localOrigin);
+  loadTester.setLocalOrigin(localOrigin);
+
+  console.log(`PrismQA Workbench listening on http://${host}:${actualPort} (Middleman Proxy :${proxyPort})`);
+
+  // Boot real Chromium engine in background so server/window responds immediately
+  void chromium
+    .launch(getActiveProfile(), getPlugins(), '/sandbox/shop')
+    .then(() => {
+      broadcastWs({ type: 'state-sync', payload: getStatePayload() });
+    })
+    .catch((err) => {
+      pushConsole({
+        id: `boot-err-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        level: 'error',
+        source: 'browser',
+        message: `Chromium launch warning: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    });
+
+  if (options.registerSignalHandlers !== false) {
+    const handleSignal = () => {
+      void shutdown().finally(() => process.exit(0));
+    };
+    process.once('SIGTERM', handleSignal);
+    process.once('SIGINT', handleSignal);
+  }
+
+  return {
+    port: actualPort,
+    origin: localOrigin,
+    proxyPort,
+    dataDir,
+    shutdown,
   };
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
 }
 
-bootstrap().catch((err) => {
-  console.error('Fatal startup error:', err);
-  process.exit(1);
-});
+const isElectronProcess = Boolean((process.versions as Record<string, string | undefined>).electron);
+if (!isElectronProcess && process.env.PRISMQA_EMBEDDED_SERVER !== '1') {
+  startWorkbenchServer().catch((err) => {
+    console.error('Fatal startup error:', err);
+    process.exit(1);
+  });
+}
