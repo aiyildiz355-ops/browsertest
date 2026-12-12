@@ -160,10 +160,10 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Macros, Scripting & AI Test Cases</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <h1 className="text-xl font-bold text-[var(--ink)]">Macros, Scripting & AI Test Cases</h1>
+          <p className="text-sm text-[var(--ink-muted)]">
             Edit recorded browser interactions, write custom automation scripts, and generate Playwright suites.
           </p>
         </div>
@@ -172,7 +172,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
           <button
             type="button"
             onClick={() => void handleSave()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)] text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <Save className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Save Suite</span>
@@ -181,7 +181,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
             type="button"
             disabled={isAutomationRunning}
             onClick={() => void handleRun()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[2px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold"
           >
             <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
             <span>{isAutomationRunning ? 'Running...' : 'Run in Chromium'}</span>
@@ -191,7 +191,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
 
       {/* Recorded Macro Buffer Banner */}
       {recordedSteps.length > 0 && (
-        <div className="p-3 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 flex flex-wrap items-center justify-between gap-3">
+        <div className="p-3 rounded-[2px] border border-blue-200 dark:border-blue-800 bg-[var(--accent-dim)] flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs text-blue-900 dark:text-blue-200">
             {recordedSteps.length} live user interaction{recordedSteps.length === 1 ? '' : 's'} captured from Chromium
             recorder.
@@ -200,14 +200,14 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
             <button
               type="button"
               onClick={handleMergeRecorded}
-              className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+              className="px-3 py-1.5 rounded-[2px] bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-semibold hover:bg-blue-700"
             >
               Import into Suite
             </button>
             <button
               type="button"
               onClick={onClearRecordedSteps}
-              className="px-3 py-1.5 rounded-lg border border-blue-300 dark:border-blue-700 text-xs text-blue-800 dark:text-blue-200"
+              className="px-3 py-1.5 rounded-[2px] border border-blue-300 dark:border-blue-700 text-xs text-blue-800 dark:text-blue-200"
             >
               Discard
             </button>
@@ -217,17 +217,17 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
 
       {/* Suite Selector + AI Generator */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+        <div className="lg:col-span-5 p-4 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-3">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label htmlFor="suite-select" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              <label htmlFor="suite-select" className="block text-xs font-medium text-[var(--ink-muted)] mb-1">
                 Saved Suite
               </label>
               <select
                 id="suite-select"
                 value={selectedSuiteId}
                 onChange={(e) => setSelectedSuiteId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-2 text-xs"
               >
                 {suites.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -237,7 +237,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
               </select>
             </div>
             <div>
-              <label htmlFor="suite-name" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              <label htmlFor="suite-name" className="block text-xs font-medium text-[var(--ink-muted)] mb-1">
                 Suite Title
               </label>
               <input
@@ -245,13 +245,13 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-2 text-xs"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="ai-test-goal" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+            <label htmlFor="ai-test-goal" className="block text-xs font-medium text-[var(--ink-muted)] mb-1">
               AI Automated Test Case Goal
             </label>
             <textarea
@@ -259,7 +259,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
               rows={2}
               value={aiGoal}
               onChange={(e) => setAiGoal(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+              className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-2 text-xs"
             />
           </div>
 
@@ -267,7 +267,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
             type="button"
             disabled={aiGenerating}
             onClick={() => void handleGenerateAi()}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[2px] bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{aiGenerating ? 'Generating Test Suite...' : 'Generate Playwright Test with AI'}</span>
@@ -281,16 +281,16 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
         </div>
 
         {/* Editor Area */}
-        <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-          <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800">
+        <div className="lg:col-span-7 border-2 border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden">
+          <div className="px-3 py-2 border-b border-[var(--border)] bg-[var(--surface-deep)]/70 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 p-0.5 rounded-[2px] bg-slate-200/70 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => setEditorMode('steps')}
                 className={`px-3 py-1 rounded-md text-xs font-medium ${
                   editorMode === 'steps'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400'
+                    : 'text-[var(--ink-muted)]'
                 }`}
               >
                 Macro Steps ({steps.length})
@@ -301,7 +301,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
                 className={`px-3 py-1 rounded-md text-xs font-medium ${
                   editorMode === 'script'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400'
+                    : 'text-[var(--ink-muted)]'
                 }`}
               >
                 Script DSL
@@ -315,7 +315,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
                 className={`px-3 py-1 rounded-md text-xs font-medium ${
                   editorMode === 'playwright'
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400'
+                    : 'text-[var(--ink-muted)]'
                 }`}
               >
                 Playwright Spec
@@ -326,7 +326,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
               <button
                 type="button"
                 onClick={handleAddStep}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] border border-[var(--border-strong)] text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Add Step</span>
@@ -341,7 +341,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
                     void navigator.clipboard.writeText(playwrightCode);
                     setStatusMsg('Copied Playwright test to clipboard.');
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] border border-[var(--border-strong)] text-xs font-medium"
                 >
                   <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Copy</span>
@@ -349,7 +349,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadSpec}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] border border-[var(--border-strong)] text-xs font-medium"
                 >
                   <Download className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>.spec.ts</span>
@@ -363,14 +363,14 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
               {steps.map((step, idx) => (
                 <div
                   key={step.id}
-                  className="grid grid-cols-12 gap-2 items-center p-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40"
+                  className="grid grid-cols-12 gap-2 items-center p-2 rounded-[2px] border border-[var(--border)] bg-slate-50/50 dark:bg-slate-950/40"
                 >
                   <span className="col-span-1 text-xs font-mono text-slate-400 tabular-nums">#{idx + 1}</span>
                   <select
                     aria-label={`Step ${idx + 1} action`}
                     value={step.action}
                     onChange={(e) => handleUpdateStep(step.id, { action: e.target.value as MacroActionType })}
-                    className="col-span-3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-mono"
+                    className="col-span-3 rounded border border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)] px-2 py-1 text-xs font-mono"
                   >
                     {ACTION_OPTIONS.map((act) => (
                       <option key={act} value={act}>
@@ -384,7 +384,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
                     value={step.selector || ''}
                     onChange={(e) => handleUpdateStep(step.id, { selector: e.target.value })}
                     placeholder="CSS selector"
-                    className="col-span-4 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-mono"
+                    className="col-span-4 rounded border border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)] px-2 py-1 text-xs font-mono"
                   />
                   <input
                     type="text"
@@ -392,7 +392,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
                     value={step.value || ''}
                     onChange={(e) => handleUpdateStep(step.id, { value: e.target.value })}
                     placeholder="Value / URL / ms"
-                    className="col-span-3 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-mono"
+                    className="col-span-3 rounded border border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)] px-2 py-1 text-xs font-mono"
                   />
                   <button
                     type="button"
@@ -417,7 +417,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
                 rows={13}
                 value={scriptCode}
                 onChange={(e) => setScriptCode(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-950 text-slate-100 p-3 font-mono text-xs leading-relaxed"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-slate-950 text-slate-100 p-3 font-mono text-xs leading-relaxed"
               />
             </div>
           )}
@@ -432,7 +432,7 @@ export const AutomationPanel: React.FC<AutomationPanelProps> = ({
                 rows={13}
                 value={playwrightCode}
                 onChange={(e) => setPlaywrightCode(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-950 text-emerald-300 p-3 font-mono text-xs leading-relaxed"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-slate-950 text-emerald-300 p-3 font-mono text-xs leading-relaxed"
               />
             </div>
           )}

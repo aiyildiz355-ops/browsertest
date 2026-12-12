@@ -76,18 +76,18 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+      <div className="border-b border-[var(--border)] pb-4">
+        <h1 className="text-xl font-bold text-[var(--ink)]">
           Browser Profiles, Encrypted Local Vault & Offline Cache
         </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+        <p className="text-sm text-[var(--ink-muted)]">
           Switch isolated Chromium browser profiles, manage saved authentication sessions, and protect local test data
           with AES-256-GCM encryption.
         </p>
       </div>
 
       {feedback && (
-        <div className="px-4 py-2.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-xs text-blue-900 dark:text-blue-200">
+        <div className="px-4 py-2.5 rounded-[2px] border border-blue-200 dark:border-blue-800 bg-[var(--accent-dim)] text-xs text-blue-900 dark:text-blue-200">
           {feedback}
         </div>
       )}
@@ -97,10 +97,10 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
         <section className="lg:col-span-7 space-y-4">
           <form
             onSubmit={handleCreateProfile}
-            className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-end gap-3"
+            className="p-4 border-2 border-[var(--border-strong)] bg-[var(--surface)] flex flex-wrap items-end gap-3"
           >
             <div className="flex-1 min-w-[180px]">
-              <label htmlFor="new-profile-name" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              <label htmlFor="new-profile-name" className="block text-xs font-medium text-[var(--ink-muted)] mb-1">
                 New Profile Name
               </label>
               <input
@@ -109,18 +109,18 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="e.g. QA Regression User"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-2 text-xs"
               />
             </div>
             <div>
-              <label htmlFor="new-profile-env" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              <label htmlFor="new-profile-env" className="block text-xs font-medium text-[var(--ink-muted)] mb-1">
                 Environment
               </label>
               <select
                 id="new-profile-env"
                 value={newEnv}
                 onChange={(e) => setNewEnv(e.target.value as BrowserProfile['environment'])}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-2 text-xs"
               >
                 <option value="local">Local Sandbox</option>
                 <option value="staging">Staging</option>
@@ -130,7 +130,7 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
             </div>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-semibold"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Create Profile</span>
@@ -143,16 +143,16 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
               return (
                 <div
                   key={p.id}
-                  className={`p-4 rounded-xl border transition-colors ${
+                  className={`p-4 rounded-[2px] border transition-colors ${
                     isActive
                       ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/20'
-                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                      : 'border-[var(--border-strong)] bg-[var(--surface)]'
                   }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100">{p.name}</div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                      <div className="text-sm font-bold text-[var(--ink)]">{p.name}</div>
+                      <div className="text-xs text-[var(--ink-muted)] mt-0.5 tabular-nums">
                         {p.environment} · {p.viewportWidth}×{p.viewportHeight} · WebRTC {p.webrtcMode}
                         {p.savedSession ? ` · Session saved (${p.savedSession.cookies.length} cookies)` : ' · No saved session'}
                       </div>
@@ -163,7 +163,7 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => void onActivateProfile(p.id)}
-                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                          className="px-3 py-1.5 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-semibold"
                         >
                           Switch To
                         </button>
@@ -177,7 +177,7 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => void onSaveSession(p.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] border border-[var(--border-strong)] text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                           <Save className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Snapshot</span>
@@ -188,7 +188,7 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => void onRestoreSession(p.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] border border-[var(--border-strong)] text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
                         >
                           <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Restore</span>
@@ -199,7 +199,7 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
                         type="button"
                         aria-label={`Duplicate ${p.name}`}
                         onClick={() => void handleDuplicate(p)}
-                        className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="p-1.5 rounded-[2px] border border-[var(--border-strong)] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -209,7 +209,7 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
                           type="button"
                           aria-label={`Delete ${p.name}`}
                           onClick={() => void onDeleteProfile(p.id)}
-                          className="p-1.5 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          className="p-1.5 rounded-[2px] border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -224,9 +224,9 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
 
         {/* Encrypted Local Database & Offline Sync */}
         <section className="lg:col-span-5 space-y-4">
-          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+          <div className="p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              <h2 className="text-sm font-bold text-[var(--ink)]">
                 Local Database Encryption
               </h2>
               <span className="inline-flex items-center gap-1 text-xs font-mono text-emerald-600 dark:text-emerald-400">
@@ -235,14 +235,14 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
               </span>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-[var(--ink-muted)]">
               Profiles, saved auth cookies, automation suites, and plugin rules are stored in an encrypted local vault
               file using scrypt key derivation and authenticated AES-256-GCM encryption.
             </p>
 
             <form onSubmit={handleSetPassphrase} className="space-y-3">
               <div>
-                <label htmlFor="vault-passphrase-set" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+                <label htmlFor="vault-passphrase-set" className="block text-xs font-medium text-[var(--ink-muted)] mb-1">
                   {vault.hasCustomPassphrase ? 'Change Vault Passphrase' : 'Set Custom Vault Passphrase'}
                 </label>
                 <input
@@ -251,13 +251,13 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
                   value={passphraseInput}
                   onChange={(e) => setPassphraseInput(e.target.value)}
                   placeholder="Minimum 4 characters"
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                  className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-2 text-xs"
                 />
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90"
+                  className="px-4 py-2 rounded-[2px] bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90"
                 >
                   Save Passphrase
                 </button>
@@ -265,7 +265,7 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => void onLockVault()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-amber-400 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-xs font-semibold"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[2px] border border-amber-400 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-xs font-semibold"
                   >
                     <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Lock Vault Now</span>
@@ -275,12 +275,12 @@ export const ProfilesVaultPanel: React.FC<ProfilesVaultPanelProps> = ({
             </form>
           </div>
 
-          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+          <div className="p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-2">
+            <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink)]">
               <WifiOff className="w-4 h-4 text-slate-500" aria-hidden="true" />
               <span>Offline Browser Cache (IndexedDB)</span>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-[var(--ink-muted)]">
               Workspace configurations and built-in sandbox targets are mirrored locally in WebCrypto AES-GCM encrypted
               IndexedDB for seamless offline mode testing.
             </p>

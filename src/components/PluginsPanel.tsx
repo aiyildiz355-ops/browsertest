@@ -49,9 +49,9 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Plugins & Extensions System</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+      <div className="border-b border-[var(--border)] pb-4">
+        <h1 className="text-xl font-bold text-[var(--ink)]">Plugins & Extensions System</h1>
+        <p className="text-sm text-[var(--ink-muted)]">
           Enable proxy-level request/header interceptors and isolated Chromium page-init extensions.
         </p>
       </div>
@@ -61,12 +61,12 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
           {plugins.map((plugin) => (
             <div
               key={plugin.id}
-              className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-2"
+              className="p-4 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-2"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <div className="text-sm font-bold text-slate-900 dark:text-slate-100">{plugin.name}</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                  <div className="text-sm font-bold text-[var(--ink)]">{plugin.name}</div>
+                  <div className="text-xs text-[var(--ink-muted)]">
                     v{plugin.version} · {plugin.author} · {plugin.networkRules.length} network rules
                     {plugin.pageInitScript ? ' · Page Init Hook' : ''}
                   </div>
@@ -75,10 +75,10 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
                   <button
                     type="button"
                     onClick={() => void onSavePlugin({ ...plugin, enabled: !plugin.enabled })}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`px-3 py-1.5 rounded-[2px] text-xs font-semibold transition-colors ${
                       plugin.enabled
                         ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                        : 'border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        : 'border border-[var(--border-strong)] text-slate-600 dark:text-slate-300'
                     }`}
                   >
                     {plugin.enabled ? 'Enabled' : 'Disabled'}
@@ -88,20 +88,20 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
                       type="button"
                       aria-label={`Delete plugin ${plugin.name}`}
                       onClick={() => void onDeletePlugin(plugin.id)}
-                      className="p-1.5 rounded-lg border border-red-200 dark:border-red-900 text-red-500"
+                      className="p-1.5 rounded-[2px] border border-red-200 dark:border-red-900 text-red-500"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400">{plugin.description}</p>
+              <p className="text-xs text-[var(--ink-muted)]">{plugin.description}</p>
             </div>
           ))}
         </div>
 
-        <section className="lg:col-span-5 p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 mb-3">Create Custom Plugin</h2>
+        <section className="lg:col-span-5 p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)]">
+          <h2 className="text-sm font-bold text-[var(--ink)] mb-3">Create Custom Plugin</h2>
           <form onSubmit={handleCreatePlugin} className="space-y-3">
             <div>
               <label htmlFor="plg-name" className="block text-xs text-slate-500 mb-1">
@@ -113,7 +113,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Staging Auth Header Injector"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-2 text-xs"
               />
             </div>
             <div>
@@ -126,7 +126,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="What does this plugin inspect or modify?"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-2 text-xs"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -139,7 +139,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
                   type="text"
                   value={urlPattern}
                   onChange={(e) => setUrlPattern(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                  className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
                 />
               </div>
               <div>
@@ -150,7 +150,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
                   id="plg-action"
                   value={ruleAction}
                   onChange={(e) => setRuleAction(e.target.value as PluginRule['action'])}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs"
+                  className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs"
                 >
                   <option value="add-header">Inject Header</option>
                   <option value="remove-header">Strip Header</option>
@@ -167,7 +167,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
                   value={headerName}
                   onChange={(e) => setHeaderName(e.target.value)}
                   placeholder="Header Name"
-                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                  className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
                 />
                 <input
                   type="text"
@@ -175,7 +175,7 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
                   value={headerValue}
                   onChange={(e) => setHeaderValue(e.target.value)}
                   placeholder="Header Value"
-                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                  className="rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
                 />
               </div>
             )}
@@ -189,12 +189,12 @@ export const PluginsPanel: React.FC<PluginsPanelProps> = ({ plugins, onSavePlugi
                 value={pageScript}
                 onChange={(e) => setPageScript(e.target.value)}
                 placeholder="console.log('Custom plugin loaded on', location.href);"
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-950 text-slate-100 p-2.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-slate-950 text-slate-100 p-2.5 text-xs font-mono"
               />
             </div>
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-semibold"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Install Plugin</span>

@@ -59,12 +59,12 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
+          <h1 className="text-xl font-bold text-[var(--ink)]">
             Privacy, Proxy Routing, Headers & Challenge Gate
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-[var(--ink-muted)]">
             Configure WebRTC leak protection, device fingerprinting spoofing, User-Agent, custom HTTP headers, and
             external proxy chaining for {draft.name}.
           </p>
@@ -72,7 +72,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
         <button
           type="button"
           onClick={() => void applyAndSave(draft)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-semibold"
         >
           <Check className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Apply Profile Settings</span>
@@ -80,27 +80,27 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
       </div>
 
       {savedMsg && (
-        <div className="px-4 py-2.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-xs text-emerald-800 dark:text-emerald-200">
+        <div className="px-4 py-2.5 rounded-[2px] border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-xs text-emerald-800 dark:text-emerald-200">
           {savedMsg}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* WebRTC & Fingerprinting */}
-        <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+        <section className="p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-4">
+          <h2 className="text-sm font-bold text-[var(--ink)]">
             WebRTC Leak Protection & Device Spoofing
           </h2>
 
           <div>
-            <label htmlFor="webrtc-mode" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+            <label htmlFor="webrtc-mode" className="block text-xs font-medium text-[var(--ink-muted)] mb-1">
               WebRTC IP Handling Policy
             </label>
             <select
               id="webrtc-mode"
               value={draft.webrtcMode}
               onChange={(e) => setDraft({ ...draft, webrtcMode: e.target.value as WebRTCMode })}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+              className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-2 text-xs"
             >
               <option value="proxy-only-ice">Proxy-Only ICE Relay (Block host/srflx IP leaks)</option>
               <option value="strict-block">Strict Block (Disable RTCPeerConnection & enumerateDevices)</option>
@@ -108,7 +108,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
             </select>
           </div>
 
-          <label className="flex items-center gap-2.5 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer">
+          <label className="flex items-center gap-2.5 text-xs font-medium text-[var(--ink)] cursor-pointer">
             <input
               type="checkbox"
               checked={draft.fingerprint.enabled}
@@ -164,7 +164,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                 onChange={(e) =>
                   setDraft({ ...draft, fingerprint: { ...draft.fingerprint, platform: e.target.value } })
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
             <div>
@@ -178,7 +178,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                 onChange={(e) =>
                   setDraft({ ...draft, fingerprint: { ...draft.fingerprint, timezone: e.target.value } })
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
             <div>
@@ -197,7 +197,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                     fingerprint: { ...draft.fingerprint, hardwareConcurrency: Number(e.target.value) || 4 },
                   })
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
             <div>
@@ -211,7 +211,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                 onChange={(e) =>
                   setDraft({ ...draft, fingerprint: { ...draft.fingerprint, seed: Number(e.target.value) || 1337 } })
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
           </div>
@@ -227,19 +227,19 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
               onChange={(e) =>
                 setDraft({ ...draft, fingerprint: { ...draft.fingerprint, webglRenderer: e.target.value } })
               }
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+              className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
             />
           </div>
         </section>
 
         {/* User-Agent & Custom Headers */}
-        <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+        <section className="p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-4">
+          <h2 className="text-sm font-bold text-[var(--ink)]">
             User-Agent Switcher & Custom HTTP Headers
           </h2>
 
           <div>
-            <label htmlFor="ua-preset" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+            <label htmlFor="ua-preset" className="block text-xs font-medium text-[var(--ink-muted)] mb-1">
               User-Agent Preset
             </label>
             <select
@@ -255,7 +255,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                   });
                 }
               }}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+              className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-2 text-xs"
             >
               {USER_AGENT_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -275,12 +275,12 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
               rows={2}
               value={draft.userAgent}
               onChange={(e) => setDraft({ ...draft, userAgent: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+              className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
             />
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-medium text-slate-600 dark:text-slate-400">
+            <div className="text-xs font-medium text-[var(--ink-muted)]">
               Injected Request Headers (Middleman Proxy + Chromium)
             </div>
             {draft.customHeaders.map((hdr) => (
@@ -323,7 +323,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                 value={newHeaderName}
                 onChange={(e) => setNewHeaderName(e.target.value)}
                 placeholder="Header-Name"
-                className="w-40 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-40 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
               <input
                 type="text"
@@ -331,11 +331,11 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                 value={newHeaderValue}
                 onChange={(e) => setNewHeaderValue(e.target.value)}
                 placeholder="Header value"
-                className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="flex-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[2px] border border-[var(--border-strong)] text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Add</span>
@@ -345,9 +345,9 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
         </section>
 
         {/* External Upstream Proxy Chaining */}
-        <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+        <section className="p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h2 className="text-sm font-bold text-[var(--ink)]">
               Middleman & External Proxy Routing
             </h2>
             <span className="text-xs font-mono text-slate-500 tabular-nums">Local Relay 127.0.0.1:{proxyPort}</span>
@@ -376,7 +376,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                 onChange={(e) =>
                   setDraft({ ...draft, upstreamProxy: { ...draft.upstreamProxy, host: e.target.value } })
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
             <div>
@@ -390,7 +390,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                 onChange={(e) =>
                   setDraft({ ...draft, upstreamProxy: { ...draft.upstreamProxy, port: Number(e.target.value) || 8888 } })
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
             <div>
@@ -404,7 +404,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                 onChange={(e) =>
                   setDraft({ ...draft, upstreamProxy: { ...draft.upstreamProxy, username: e.target.value } })
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
             <div className="col-span-2">
@@ -418,7 +418,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                 onChange={(e) =>
                   setDraft({ ...draft, upstreamProxy: { ...draft.upstreamProxy, password: e.target.value } })
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
           </div>
@@ -427,7 +427,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
             <button
               type="button"
               onClick={() => void handleTestProxy()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] border border-[var(--border-strong)] text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <Activity className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Test Upstream Connection</span>
@@ -437,8 +437,8 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
         </section>
 
         {/* Challenge Gate & Automated Session Saving */}
-        <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+        <section className="p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-4">
+          <h2 className="text-sm font-bold text-[var(--ink)]">
             Challenge Handling & Automated Session Saving
           </h2>
 
@@ -494,7 +494,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                     challengeConfig: { ...draft.challengeConfig, stagingBypassHeader: e.target.value },
                   })
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
             <div>
@@ -511,7 +511,7 @@ export const PrivacyPanel: React.FC<PrivacyPanelProps> = ({
                     challengeConfig: { ...draft.challengeConfig, stagingBypassToken: e.target.value },
                   })
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
           </div>

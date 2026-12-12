@@ -50,24 +50,24 @@ export const ExportImportPanel: React.FC<ExportImportPanelProps> = ({ onExport, 
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
-        <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Export & Import Configurations</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+      <div className="border-b border-[var(--border)] pb-4">
+        <h1 className="text-xl font-bold text-[var(--ink)]">Export & Import Configurations</h1>
+        <p className="text-sm text-[var(--ink-muted)]">
           Port browser profiles, privacy rules, plugins, and test suites across environments as plain or encrypted
           JSON.
         </p>
       </div>
 
       {statusMsg && (
-        <div className="px-4 py-2.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-xs text-blue-900 dark:text-blue-200">
+        <div className="px-4 py-2.5 rounded-[2px] border border-blue-200 dark:border-blue-800 bg-[var(--accent-dim)] text-xs text-blue-900 dark:text-blue-200">
           {statusMsg}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Export Workspace Bundle</h2>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+        <section className="p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-4">
+          <h2 className="text-sm font-bold text-[var(--ink)]">Export Workspace Bundle</h2>
+          <p className="text-xs text-[var(--ink-muted)]">
             Includes all browser profiles, saved sessions, custom headers, macro suites, and plugins.
           </p>
           <div>
@@ -80,14 +80,14 @@ export const ExportImportPanel: React.FC<ExportImportPanelProps> = ({ onExport, 
               value={exportPassphrase}
               onChange={(e) => setExportPassphrase(e.target.value)}
               placeholder="Leave blank for plain JSON"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+              className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-2 text-xs"
             />
           </div>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => void handleDownloadExport(false)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-semibold"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Download Plain JSON</span>
@@ -96,7 +96,7 @@ export const ExportImportPanel: React.FC<ExportImportPanelProps> = ({ onExport, 
               type="button"
               disabled={!exportPassphrase.trim()}
               onClick={() => void handleDownloadExport(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[2px] border border-[var(--border-strong)] text-xs font-semibold disabled:opacity-50"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Download Encrypted JSON</span>
@@ -104,8 +104,8 @@ export const ExportImportPanel: React.FC<ExportImportPanelProps> = ({ onExport, 
           </div>
         </section>
 
-        <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Import Configuration</h2>
+        <section className="p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-4">
+          <h2 className="text-sm font-bold text-[var(--ink)]">Import Configuration</h2>
           <form onSubmit={handleImportSubmit} className="space-y-3">
             <div>
               <label htmlFor="imp-file" className="block text-xs text-slate-500 mb-1">
@@ -129,7 +129,7 @@ export const ExportImportPanel: React.FC<ExportImportPanelProps> = ({ onExport, 
                 value={importText}
                 onChange={(e) => setImportText(e.target.value)}
                 placeholder='{"schemaVersion": 1, ...}'
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-950 text-slate-100 p-2.5 text-xs font-mono"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-slate-950 text-slate-100 p-2.5 text-xs font-mono"
               />
             </div>
             <div>
@@ -141,13 +141,13 @@ export const ExportImportPanel: React.FC<ExportImportPanelProps> = ({ onExport, 
                 type="password"
                 value={importPassphrase}
                 onChange={(e) => setImportPassphrase(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                className="w-full rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-2 text-xs"
               />
             </div>
             <button
               type="submit"
               disabled={!importText.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[2px] bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold disabled:opacity-50"
             >
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Validate & Import</span>

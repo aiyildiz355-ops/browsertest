@@ -45,10 +45,10 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="border-b border-[var(--border)] pb-4 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">Script Generation & Build Guard</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <h1 className="text-xl font-bold text-[var(--ink)]">Script Generation & Build Guard</h1>
+          <p className="text-sm text-[var(--ink-muted)]">
             Detect V8 script compilation, dynamic eval/Function generation, inline scripts, Blob Workers, WebAssembly builds, and source-mapped bundles with real-time blocking.
           </p>
         </div>
@@ -56,10 +56,10 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
           <button
             type="button"
             onClick={() => void handleSave({ ...draft, enabled: !draft.enabled })}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[2px] text-xs font-semibold whitespace-nowrap ${
               draft.enabled
                 ? 'bg-emerald-600 text-white'
-                : 'border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                : 'border border-[var(--border-strong)] text-[var(--ink)]'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
@@ -68,7 +68,7 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
           <button
             type="button"
             onClick={() => void onClearEvents()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)] text-xs font-medium text-[var(--ink)] whitespace-nowrap"
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Clear Report</span>
@@ -78,21 +78,21 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
 
       {/* Report Summary Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="p-4 border-2 border-[var(--border-strong)] bg-[var(--surface)]">
           <div className="text-xs text-slate-500">Detected Script Events</div>
           <div className="text-2xl font-bold mt-1 tabular-nums">{events.length}</div>
         </div>
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="p-4 border-2 border-[var(--border-strong)] bg-[var(--surface)]">
           <div className="text-xs text-slate-500">Blocked Compilations</div>
           <div className="text-2xl font-bold mt-1 tabular-nums text-red-600 dark:text-red-400">{blockedCount}</div>
         </div>
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="p-4 border-2 border-[var(--border-strong)] bg-[var(--surface)]">
           <div className="text-xs text-slate-500">Dynamic eval / Function</div>
           <div className="text-2xl font-bold mt-1 tabular-nums text-amber-600 dark:text-amber-400">{evalCount}</div>
         </div>
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="p-4 border-2 border-[var(--border-strong)] bg-[var(--surface)]">
           <div className="text-xs text-slate-500">WASM & SourceMap Builds</div>
-          <div className="text-2xl font-bold mt-1 tabular-nums text-blue-600 dark:text-blue-400">
+          <div className="text-2xl font-bold mt-1 tabular-nums text-[var(--accent)]">
             {wasmCount} WASM · {sourceMapCount} Maps
           </div>
         </div>
@@ -100,10 +100,10 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
 
       {/* Blocking Policies */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section className="lg:col-span-6 p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Runtime Compilation Blockers</h2>
+        <section className="lg:col-span-6 p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-3">
+          <h2 className="text-sm font-bold text-[var(--ink)]">Runtime Compilation Blockers</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
+            <label className="flex items-center gap-2 p-2.5 rounded-[2px] border border-[var(--border)] cursor-pointer">
               <input
                 type="checkbox"
                 data-testid="block-dynamic-eval-checkbox"
@@ -112,7 +112,7 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
               />
               <span>Block eval() & new Function()</span>
             </label>
-            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
+            <label className="flex items-center gap-2 p-2.5 rounded-[2px] border border-[var(--border)] cursor-pointer">
               <input
                 type="checkbox"
                 data-testid="block-wasm-checkbox"
@@ -121,7 +121,7 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
               />
               <span>Block WebAssembly Compilation</span>
             </label>
-            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
+            <label className="flex items-center gap-2 p-2.5 rounded-[2px] border border-[var(--border)] cursor-pointer">
               <input
                 type="checkbox"
                 data-testid="block-inline-scripts-checkbox"
@@ -130,7 +130,7 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
               />
               <span>Block Dynamic Inline &lt;script&gt;</span>
             </label>
-            <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer">
+            <label className="flex items-center gap-2 p-2.5 rounded-[2px] border border-[var(--border)] cursor-pointer">
               <input
                 type="checkbox"
                 data-testid="block-blob-workers-checkbox"
@@ -142,8 +142,8 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
           </div>
         </section>
 
-        <section className="lg:col-span-6 p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Blocked External Script URL Patterns</h2>
+        <section className="lg:col-span-6 p-5 border-2 border-[var(--border-strong)] bg-[var(--surface)] space-y-3">
+          <h2 className="text-sm font-bold text-[var(--ink)]">Blocked External Script URL Patterns</h2>
           <form onSubmit={handleAddPattern} className="flex gap-2">
             <input
               type="text"
@@ -151,11 +151,11 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
               placeholder="e.g. analytics.js or cdn.example.com"
               value={newPattern}
               onChange={(e) => setNewPattern(e.target.value)}
-              className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 text-xs font-mono"
+              className="flex-1 rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface-deep)] text-[var(--ink)] px-3 py-1.5 text-xs font-mono"
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[2px] bg-red-600 hover:bg-red-700 text-white text-xs font-semibold whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Block Pattern</span>
@@ -168,7 +168,7 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
               draft.blockedUrlPatterns.map((pat) => (
                 <div
                   key={pat}
-                  className="flex items-center justify-between px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-xs font-mono"
+                  className="flex items-center justify-between px-3 py-1.5 rounded-[2px] border border-[var(--border)] bg-[var(--surface-deep)]/60 text-xs font-mono"
                 >
                   <span className="truncate">{pat}</span>
                   <button
@@ -192,13 +192,13 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
       </div>
 
       {/* Detailed Compilation & Build Event Table */}
-      <section className="border border-slate-200 dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 text-xs font-bold text-slate-700 dark:text-slate-200">
+      <section className="border border-[var(--border)] rounded-[2px] bg-white dark:bg-slate-900 overflow-hidden">
+        <div className="px-4 py-2.5 border-b border-[var(--border)] bg-[var(--surface-deep)]/70 text-xs font-bold text-[var(--ink)]">
           Detailed Script Compilation & Build Report
         </div>
         <div className="max-h-96 overflow-auto">
           <table className="w-full text-left border-collapse text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-950 text-slate-500 border-b border-slate-200 dark:border-slate-800 sticky top-0">
+            <thead className="bg-[var(--surface-deep)] text-slate-500 border-b border-[var(--border)] sticky top-0">
               <tr>
                 <th className="py-2 px-3">Time</th>
                 <th className="py-2 px-3">Event Kind</th>
@@ -222,7 +222,7 @@ export const ScriptGuardPanel: React.FC<ScriptGuardPanelProps> = ({
                     <td className="py-2 px-3 font-mono text-slate-500 whitespace-nowrap tabular-nums">
                       {new Date(ev.timestamp).toLocaleTimeString()}
                     </td>
-                    <td className="py-2 px-3 font-mono font-semibold text-slate-900 dark:text-slate-100">
+                    <td className="py-2 px-3 font-mono font-semibold text-[var(--ink)]">
                       {ev.kind} ({ev.language})
                     </td>
                     <td className="py-2 px-3 font-mono font-semibold">

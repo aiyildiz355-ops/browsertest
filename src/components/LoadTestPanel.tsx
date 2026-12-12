@@ -200,15 +200,15 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
       : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header & Primary Controls */}
-      <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+      <section className="panel-chrome p-5 space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+            <h1 className="font-display text-lg font-bold text-[var(--ink)]">
               Automated HTTP Load Testing Suite
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-[var(--ink-muted)] mt-0.5">
               Replay recorded proxy requests or custom endpoints concurrently to measure latency and backend rate limits.
             </p>
           </div>
@@ -217,7 +217,7 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
             <button
               type="button"
               onClick={handleImportRecordedTraffic}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap shrink-0 transition-colors"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Import Recorded HTTP ({networkLogs.filter((l) => l.method !== 'CONNECT' && !l.blocked).length})</span>
@@ -226,7 +226,7 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
             <button
               type="button"
               onClick={() => void handleResetSandboxLimiter()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap shrink-0 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Reset Limiter</span>
@@ -235,7 +235,7 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
             <button
               type="button"
               onClick={() => void handleSaveSuite()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-2 border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap shrink-0 transition-colors"
             >
               <Save className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Save Suite</span>
@@ -245,8 +245,10 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
               type="button"
               disabled={busyAction}
               onClick={() => void handleRunOrStop()}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors ${
-                isRunning ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'
+              className={`inline-flex items-center gap-1.5 px-4 py-2 font-mono text-[11px] font-bold uppercase whitespace-nowrap shrink-0 transition-colors ${
+                isRunning
+                  ? 'bg-[#ef4444] hover:bg-[#dc2626] text-white'
+                  : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)]'
               } disabled:opacity-60`}
             >
               {isRunning ? (
@@ -265,9 +267,9 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
         </div>
 
         {/* Suite Selector & Concurrency Parameters */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-3 pt-3 border-t border-[var(--border)]">
           <div className="xl:col-span-2">
-            <label htmlFor="lt-suite-select" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+            <label htmlFor="lt-suite-select" className="block font-mono text-[10px] uppercase text-[var(--ink-muted)] mb-1">
               Saved Suite
             </label>
             <div className="flex items-center gap-1.5">
@@ -275,7 +277,7 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                 id="lt-suite-select"
                 value={selectedSuiteId}
                 onChange={(e) => handleSelectSuite(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs text-slate-900 dark:text-slate-100"
+                className="w-full border border-[var(--border-strong)] bg-[var(--surface-deep)] px-2.5 py-2 text-xs font-mono text-[var(--ink)] rounded-none"
               >
                 {suites.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -289,7 +291,7 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                   type="button"
                   aria-label="Delete selected suite"
                   onClick={() => void onDeleteSuite(selectedSuiteId)}
-                  className="p-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-500 hover:text-red-600 hover:border-red-300 dark:hover:border-red-800"
+                  className="p-2 border border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink-muted)] hover:text-red-500 hover:border-red-500/50"
                 >
                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -298,7 +300,7 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
           </div>
 
           <div>
-            <label htmlFor="lt-suite-name" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+            <label htmlFor="lt-suite-name" className="block font-mono text-[10px] uppercase text-[var(--ink-muted)] mb-1">
               Run Name
             </label>
             <input
@@ -306,12 +308,12 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
               type="text"
               value={config.suiteName}
               onChange={(e) => setConfig((prev) => ({ ...prev, suiteName: e.target.value }))}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs text-slate-900 dark:text-slate-100"
+              className="w-full border border-[var(--border-strong)] bg-[var(--surface-deep)] px-2.5 py-2 text-xs font-mono text-[var(--ink)]"
             />
           </div>
 
           <div>
-            <label htmlFor="lt-concurrency" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+            <label htmlFor="lt-concurrency" className="block font-mono text-[10px] uppercase text-[var(--ink-muted)] mb-1">
               Concurrency (1–50)
             </label>
             <input
@@ -321,12 +323,12 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
               max={50}
               value={config.concurrency}
               onChange={(e) => setConfig((prev) => ({ ...prev, concurrency: Number(e.target.value) || 1 }))}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs tabular-nums text-slate-900 dark:text-slate-100"
+              className="w-full border border-[var(--border-strong)] bg-[var(--surface-deep)] px-2.5 py-2 text-xs font-mono tabular-nums text-[var(--ink)]"
             />
           </div>
 
           <div>
-            <label htmlFor="lt-total" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+            <label htmlFor="lt-total" className="block font-mono text-[10px] uppercase text-[var(--ink-muted)] mb-1">
               Total Requests (1–1000)
             </label>
             <input
@@ -336,13 +338,13 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
               max={1000}
               value={config.totalRequests}
               onChange={(e) => setConfig((prev) => ({ ...prev, totalRequests: Number(e.target.value) || 1 }))}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs tabular-nums text-slate-900 dark:text-slate-100"
+              className="w-full border border-[var(--border-strong)] bg-[var(--surface-deep)] px-2.5 py-2 text-xs font-mono tabular-nums text-[var(--ink)]"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label htmlFor="lt-timeout" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              <label htmlFor="lt-timeout" className="block font-mono text-[10px] uppercase text-[var(--ink-muted)] mb-1">
                 Timeout ms
               </label>
               <input
@@ -353,11 +355,11 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                 step={250}
                 value={config.timeoutMs}
                 onChange={(e) => setConfig((prev) => ({ ...prev, timeoutMs: Number(e.target.value) || 5000 }))}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-xs tabular-nums text-slate-900 dark:text-slate-100"
+                className="w-full border border-[var(--border-strong)] bg-[var(--surface-deep)] px-2 py-2 text-xs font-mono tabular-nums text-[var(--ink)]"
               />
             </div>
             <div>
-              <label htmlFor="lt-delay" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              <label htmlFor="lt-delay" className="block font-mono text-[10px] uppercase text-[var(--ink-muted)] mb-1">
                 Delay ms
               </label>
               <input
@@ -370,47 +372,47 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                 onChange={(e) =>
                   setConfig((prev) => ({ ...prev, delayBetweenRequestsMs: Math.max(0, Number(e.target.value) || 0) }))
                 }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 text-xs tabular-nums text-slate-900 dark:text-slate-100"
+                className="w-full border border-[var(--border-strong)] bg-[var(--surface-deep)] px-2 py-2 text-xs font-mono tabular-nums text-[var(--ink)]"
               />
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--ink-muted)]">
           <label className="inline-flex items-center gap-2 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={config.respectProfileHeaders}
               onChange={(e) => setConfig((prev) => ({ ...prev, respectProfileHeaders: e.target.checked }))}
-              className="rounded border-slate-300 dark:border-slate-700 text-blue-600"
+              className="accent-[var(--accent)]"
             />
             <span>Inject active profile headers & User-Agent ({activeProfile.name})</span>
           </label>
-          <span className="tabular-nums">
+          <span className="font-mono tabular-nums text-[11px]">
             {config.targets.length} target{config.targets.length === 1 ? '' : 's'} · {enabledTargetCount} enabled
           </span>
         </div>
 
         {errorMsg && (
-          <div role="alert" className="px-3 py-2 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-xs text-red-700 dark:text-red-300">
+          <div role="alert" className="px-3 py-2 border border-red-500/50 bg-red-500/10 font-mono text-xs text-red-500">
             {errorMsg}
           </div>
         )}
       </section>
 
       {/* Replay Queue Targets */}
-      <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+      <section className="panel-chrome p-5 space-y-3">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Replay Targets</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h2 className="font-mono text-xs uppercase tracking-wider font-bold text-[var(--ink)]">Replay Targets</h2>
+            <p className="text-xs text-[var(--ink-muted)] mt-0.5">
               Workers cycle round-robin across enabled targets. Public URLs and local sandbox routes are permitted.
             </p>
           </div>
           <button
             type="button"
             onClick={handleAddTarget}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Add Target</span>
@@ -418,53 +420,53 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
         </div>
 
         {config.targets.length === 0 ? (
-          <div className="py-8 text-center border border-dashed border-slate-300 dark:border-slate-700 rounded-lg space-y-2">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+          <div className="py-8 text-center border border-dashed border-[var(--border-strong)] space-y-2">
+            <p className="font-mono text-xs text-[var(--ink-muted)]">
               No HTTP targets in the replay queue yet. Import captured proxy requests or add a target endpoint.
             </p>
             <div className="flex items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={handleImportRecordedTraffic}
-                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium"
+                className="px-3 py-1.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] font-mono text-[11px] font-bold uppercase"
               >
                 Import Recorded HTTP
               </button>
               <button
                 type="button"
                 onClick={handleAddTarget}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
+                className="px-3 py-1.5 border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--ink)]"
               >
                 Add Target
               </button>
             </div>
           </div>
         ) : (
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+          <div className="divide-y divide-[var(--border)] border border-[var(--border-strong)] overflow-hidden">
             {config.targets.map((target) => {
               const expanded = expandedTargetId === target.id;
               return (
-                <div key={target.id} className="bg-white dark:bg-slate-950/60">
+                <div key={target.id} className="bg-[var(--surface-deep)]">
                   <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 px-3 py-2">
                     <input
                       type="checkbox"
                       checked={target.enabled}
                       aria-label={`Enable ${target.name}`}
                       onChange={(e) => updateTarget(target.id, { enabled: e.target.checked })}
-                      className="rounded border-slate-300 dark:border-slate-700 text-blue-600 shrink-0"
+                      className="accent-[var(--accent)] shrink-0"
                     />
                     <button
                       type="button"
                       onClick={() => setExpandedTargetId(expanded ? null : target.id)}
                       aria-label={`Toggle details for ${target.name}`}
-                      className="p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 shrink-0"
+                      className="p-1 text-[var(--ink-muted)] hover:text-[var(--ink)] shrink-0"
                     >
                       {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                     </button>
                     <select
                       value={target.method}
                       onChange={(e) => updateTarget(target.id, { method: e.target.value })}
-                      className="rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-mono font-semibold text-slate-800 dark:text-slate-200 shrink-0"
+                      className="border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 text-xs font-mono font-bold text-[var(--ink)] rounded-none shrink-0"
                     >
                       {HTTP_METHODS.map((m) => (
                         <option key={m} value={m}>
@@ -477,22 +479,22 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                       value={target.url}
                       onChange={(e) => updateTarget(target.id, { url: e.target.value })}
                       placeholder="https://example.com/api/resource"
-                      className="flex-1 min-w-[200px] rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-mono text-slate-800 dark:text-slate-100"
+                      className="flex-1 min-w-[200px] border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1 text-xs font-mono text-[var(--ink)]"
                     />
                     <button
                       type="button"
                       onClick={() => removeTarget(target.id)}
                       aria-label={`Remove ${target.url}`}
-                      className="p-1.5 text-slate-400 hover:text-red-600 shrink-0"
+                      className="p-1.5 text-[var(--ink-muted)] hover:text-red-500 shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
 
                   {expanded && (
-                    <div className="px-4 pb-3 pt-1 grid grid-cols-1 md:grid-cols-2 gap-3 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-900/50">
+                    <div className="px-4 pb-3 pt-2 grid grid-cols-1 md:grid-cols-2 gap-3 border-t border-[var(--border)] bg-[var(--sidebar-bg)]">
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                        <label className="block font-mono text-[10px] uppercase text-[var(--ink-muted)] mb-1">
                           Headers (JSON object)
                         </label>
                         <textarea
@@ -508,11 +510,11 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                               // Keep existing headers if invalid JSON
                             }
                           }}
-                          className="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2 text-xs font-mono text-slate-800 dark:text-slate-200"
+                          className="w-full border border-[var(--border-strong)] bg-[var(--surface-deep)] p-2 text-xs font-mono text-[var(--ink)]"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                        <label className="block font-mono text-[10px] uppercase text-[var(--ink-muted)] mb-1">
                           Request Body (POST/PUT/PATCH)
                         </label>
                         <textarea
@@ -520,7 +522,7 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                           value={target.body || ''}
                           onChange={(e) => updateTarget(target.id, { body: e.target.value })}
                           placeholder='{"action":"ping"}'
-                          className="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2 text-xs font-mono text-slate-800 dark:text-slate-200"
+                          className="w-full border border-[var(--border-strong)] bg-[var(--surface-deep)] p-2 text-xs font-mono text-[var(--ink)]"
                         />
                       </div>
                     </div>
@@ -534,35 +536,35 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
 
       {/* Run Telemetry & Results */}
       {!displayRun ? (
-        <section className="p-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-center space-y-3">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Ready to Benchmark</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+        <section className="panel-chrome p-8 text-center space-y-3">
+          <h2 className="font-mono text-sm uppercase tracking-wider font-bold text-[var(--ink)]">Ready to Benchmark</h2>
+          <p className="text-xs text-[var(--ink-muted)] max-w-md mx-auto">
             Launch a concurrent load test run to inspect live throughput (RPS), p50/p95/p99 response latencies, and HTTP 429 rate-limit thresholds.
           </p>
           <button
             type="button"
             onClick={() => void handleRunOrStop()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] font-mono text-[11px] font-bold uppercase"
           >
             <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
             <span>Run First Load Test</span>
           </button>
         </section>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* KPI Summary Strip */}
-          <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
+          <section className="panel-chrome p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-400">
-                <span className="font-semibold text-sm text-slate-900 dark:text-slate-100">{displayRun.suiteName}</span>
+              <div className="flex items-center gap-2.5 text-xs text-[var(--ink-muted)] font-mono">
+                <span className="font-bold text-sm text-[var(--ink)] font-display">{displayRun.suiteName}</span>
                 <span aria-hidden="true">·</span>
                 <span
-                  className={`font-medium ${
+                  className={`font-bold uppercase ${
                     displayRun.status === 'running'
-                      ? 'text-blue-600 dark:text-blue-400'
+                      ? 'text-[var(--accent)]'
                       : displayRun.status === 'aborted'
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-emerald-600 dark:text-emerald-400'
+                        ? 'text-amber-500'
+                        : 'text-emerald-500'
                   }`}
                 >
                   {displayRun.status === 'running'
@@ -577,47 +579,47 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                 <span className="tabular-nums">{(displayRun.elapsedMs / 1000).toFixed(2)}s elapsed</span>
               </div>
 
-              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="text-xs font-mono tabular-nums text-[var(--ink-muted)]">
                 {displayRun.completedRequests} / {displayRun.plannedRequests} requests ({progressPct}%)
               </span>
             </div>
 
             {displayRun.status === 'running' && (
-              <div className="w-full h-1.5 rounded bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div className="w-full h-1.5 bg-[var(--surface-deep)] overflow-hidden">
                 <div
-                  className="h-full bg-blue-600 transition-all duration-150"
+                  className="h-full bg-[var(--accent)] transition-all duration-150"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
             )}
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-[var(--border)]">
               <div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">Throughput</div>
-                <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                  {displayRun.requestsPerSec.toFixed(1)} <span className="text-xs font-normal text-slate-500">req/s</span>
+                <div className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">Throughput</div>
+                <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--ink)]">
+                  {displayRun.requestsPerSec.toFixed(1)} <span className="text-xs font-normal text-[var(--ink-muted)]">req/s</span>
                 </div>
-                <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                <div className="mt-0.5 text-xs text-[var(--ink-muted)] tabular-nums">
                   {displayRun.completedRequests} of {displayRun.plannedRequests} completed
                 </div>
               </div>
 
               <div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">p95 Response Time</div>
-                <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                  {displayRun.p95Ms} <span className="text-xs font-normal text-slate-500">ms</span>
+                <div className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">p95 Response Time</div>
+                <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--ink)]">
+                  {displayRun.p95Ms} <span className="text-xs font-normal text-[var(--ink-muted)]">ms</span>
                 </div>
-                <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <div className="mt-0.5 text-[11px] text-[var(--ink-muted)] font-mono tabular-nums">
                   min {displayRun.minMs} · p50 {displayRun.p50Ms} · p99 {displayRun.p99Ms} · max {displayRun.maxMs}
                 </div>
               </div>
 
               <div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">2xx Responses</div>
-                <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                <div className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">2xx Responses</div>
+                <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-emerald-500">
                   {displayRun.success2xx}
                 </div>
-                <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                <div className="mt-0.5 text-xs text-[var(--ink-muted)] tabular-nums">
                   {displayRun.completedRequests
                     ? `${Math.round((displayRun.success2xx / displayRun.completedRequests) * 100)}% success rate`
                     : '0% success rate'}
@@ -625,12 +627,12 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
               </div>
 
               <div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">Rate Limits & Errors</div>
-                <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                <div className="font-mono text-[10px] uppercase text-[var(--ink-muted)]">Rate Limits & Errors</div>
+                <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-amber-500">
                   {displayRun.rateLimited429}{' '}
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">429 limited</span>
+                  <span className="text-xs font-medium text-[var(--ink-muted)]">429 limited</span>
                 </div>
-                <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                <div className="mt-0.5 text-xs text-[var(--ink-muted)] tabular-nums">
                   {displayRun.serverError5xx} 5xx · {displayRun.networkErrors} network errors
                 </div>
               </div>
@@ -638,9 +640,9 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
           </section>
 
           {/* Status Breakdown + Latency Histogram */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">HTTP Status Breakdown</h3>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <section className="panel-chrome p-5 space-y-3">
+              <h3 className="font-mono text-xs uppercase tracking-wider font-bold text-[var(--ink)]">HTTP Status Breakdown</h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {Object.entries(displayRun.statusCounts)
                   .sort((a, b) => b[1] - a[1])
@@ -651,22 +653,22 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                     return (
                       <div
                         key={code}
-                        className="px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2"
+                        className="px-3 py-2.5 border border-[var(--border-strong)] bg-[var(--surface-deep)] flex items-center justify-between gap-2"
                       >
                         <span
-                          className={`text-xs font-mono font-semibold ${
+                          className={`text-xs font-mono font-bold ${
                             is429
-                              ? 'text-amber-600 dark:text-amber-400'
+                              ? 'text-amber-500'
                               : isErr
-                                ? 'text-red-600 dark:text-red-400'
+                                ? 'text-red-500'
                                 : is2xx
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-slate-700 dark:text-slate-300'
+                                  ? 'text-emerald-500'
+                                  : 'text-[var(--ink)]'
                           }`}
                         >
                           {code === '429' ? '429 Limited' : code === '200' ? '200 OK' : code}
                         </span>
-                        <span className="text-sm font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                        <span className="text-sm font-bold font-mono tabular-nums text-[var(--ink)]">
                           {count}
                         </span>
                       </div>
@@ -675,24 +677,24 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
               </div>
             </section>
 
-            <section className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+            <section className="panel-chrome p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Response Latency Distribution</h3>
-                <span className="text-xs font-mono tabular-nums text-slate-500">avg {displayRun.avgMs} ms</span>
+                <h3 className="font-mono text-xs uppercase tracking-wider font-bold text-[var(--ink)]">Response Latency Distribution</h3>
+                <span className="text-xs font-mono tabular-nums text-[var(--ink-muted)]">avg {displayRun.avgMs} ms</span>
               </div>
               <div className="space-y-2">
                 {displayRun.latencyBuckets.map((bucket) => {
                   const pct = Math.round((bucket.count / maxBucketCount) * 100);
                   return (
                     <div key={bucket.label} className="grid grid-cols-[72px_1fr_44px] items-center gap-3 text-xs">
-                      <span className="font-mono text-slate-600 dark:text-slate-400 tabular-nums">{bucket.label}</span>
-                      <div className="h-2.5 rounded bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <span className="font-mono text-[var(--ink-muted)] tabular-nums">{bucket.label}</span>
+                      <div className="h-2.5 bg-[var(--surface-deep)] border border-[var(--border)] overflow-hidden">
                         <div
-                          className="h-full bg-blue-600 dark:bg-blue-500 rounded transition-all duration-150"
+                          className="h-full bg-[var(--accent)] transition-all duration-150"
                           style={{ width: `${bucket.count > 0 ? Math.max(4, pct) : 0}%` }}
                         />
                       </div>
-                      <span className="text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                      <span className="text-right font-mono tabular-nums text-[var(--ink)]">
                         {bucket.count}
                       </span>
                     </div>
@@ -703,45 +705,45 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
           </div>
 
           {/* Per-Endpoint Breakdown Table */}
-          <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Per-Endpoint Performance</h3>
+          <section className="panel-chrome overflow-hidden">
+            <div className="px-5 py-3 border-b-2 border-[var(--border-strong)] bg-[var(--surface-deep)]">
+              <h3 className="font-mono text-xs uppercase tracking-wider font-bold text-[var(--ink)]">Per-Endpoint Performance</h3>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+              <table className="w-full text-left text-xs font-mono">
+                <thead className="bg-[var(--sidebar-bg)] text-[10px] uppercase text-[var(--ink-muted)] border-b border-[var(--border-strong)]">
                   <tr>
-                    <th className="py-2.5 px-4 font-medium">Method</th>
-                    <th className="py-2.5 px-4 font-medium">Endpoint URL</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Requests</th>
-                    <th className="py-2.5 px-4 font-medium text-right">2xx OK</th>
-                    <th className="py-2.5 px-4 font-medium text-right">429 Limited</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Errors</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Avg ms</th>
-                    <th className="py-2.5 px-4 font-medium text-right">p95 ms</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Max ms</th>
+                    <th className="py-2.5 px-4 font-bold">Method</th>
+                    <th className="py-2.5 px-4 font-bold">Endpoint URL</th>
+                    <th className="py-2.5 px-4 font-bold text-right">Requests</th>
+                    <th className="py-2.5 px-4 font-bold text-right">2xx OK</th>
+                    <th className="py-2.5 px-4 font-bold text-right">429 Limited</th>
+                    <th className="py-2.5 px-4 font-bold text-right">Errors</th>
+                    <th className="py-2.5 px-4 font-bold text-right">Avg ms</th>
+                    <th className="py-2.5 px-4 font-bold text-right">p95 ms</th>
+                    <th className="py-2.5 px-4 font-bold text-right">Max ms</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                <tbody className="divide-y divide-[var(--border)]">
                   {displayRun.endpointStats.map((ep) => (
-                    <tr key={`${ep.method}-${ep.url}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="py-2.5 px-4 font-mono font-semibold text-slate-800 dark:text-slate-200">{ep.method}</td>
-                      <td className="py-2.5 px-4 font-mono text-slate-700 dark:text-slate-300 max-w-xs truncate">
+                    <tr key={`${ep.method}-${ep.url}`} className="hover:bg-[var(--accent-dim)]/40">
+                      <td className="py-2.5 px-4 font-bold text-[var(--ink)]">{ep.method}</td>
+                      <td className="py-2.5 px-4 text-[var(--ink-muted)] max-w-xs truncate">
                         {ep.url}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{ep.count}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                      <td className="py-2.5 px-4 text-right tabular-nums">{ep.count}</td>
+                      <td className="py-2.5 px-4 text-right tabular-nums text-emerald-500">
                         {ep.success2xx}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                      <td className="py-2.5 px-4 text-right tabular-nums text-amber-500">
                         {ep.rateLimited429}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-red-600 dark:text-red-400">
+                      <td className="py-2.5 px-4 text-right tabular-nums text-red-500">
                         {ep.errors}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{ep.avgMs}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{ep.p95Ms}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums">{ep.maxMs}</td>
+                      <td className="py-2.5 px-4 text-right tabular-nums">{ep.avgMs}</td>
+                      <td className="py-2.5 px-4 text-right tabular-nums font-bold text-[var(--ink)]">{ep.p95Ms}</td>
+                      <td className="py-2.5 px-4 text-right tabular-nums">{ep.maxMs}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -750,11 +752,11 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
           </section>
 
           {/* Recent Samples & Run History */}
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-            <section className="xl:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Recent Request Samples</h3>
-                <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+            <section className="xl:col-span-2 panel-chrome overflow-hidden">
+              <div className="px-5 py-3 border-b-2 border-[var(--border-strong)] bg-[var(--surface-deep)] flex flex-wrap items-center justify-between gap-3">
+                <h3 className="font-mono text-xs uppercase tracking-wider font-bold text-[var(--ink)]">Recent Request Samples</h3>
+                <div className="flex items-center gap-1 bg-[var(--surface)] p-0.5 border border-[var(--border)]">
                   {(
                     [
                       ['all', 'All'],
@@ -767,10 +769,10 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                       key={val}
                       type="button"
                       onClick={() => setSampleFilter(val)}
-                      className={`px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-colors ${
+                      className={`px-2.5 py-1 font-mono text-[10px] uppercase whitespace-nowrap transition-colors ${
                         sampleFilter === val
-                          ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                          ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-bold'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                       }`}
                     >
                       {label}
@@ -779,51 +781,51 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                 </div>
               </div>
               <div className="max-h-72 overflow-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <table className="w-full text-left text-xs font-mono">
+                  <thead className="sticky top-0 bg-[var(--sidebar-bg)] text-[10px] uppercase text-[var(--ink-muted)] border-b border-[var(--border-strong)]">
                     <tr>
-                      <th className="py-2 px-4 font-medium">#</th>
-                      <th className="py-2 px-4 font-medium">Method</th>
-                      <th className="py-2 px-4 font-medium">URL</th>
-                      <th className="py-2 px-4 font-medium">Status</th>
-                      <th className="py-2 px-4 font-medium text-right">Latency</th>
-                      <th className="py-2 px-4 font-medium text-right">Size</th>
+                      <th className="py-2 px-4 font-bold">#</th>
+                      <th className="py-2 px-4 font-bold">Method</th>
+                      <th className="py-2 px-4 font-bold">URL</th>
+                      <th className="py-2 px-4 font-bold">Status</th>
+                      <th className="py-2 px-4 font-bold text-right">Latency</th>
+                      <th className="py-2 px-4 font-bold text-right">Size</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  <tbody className="divide-y divide-[var(--border)]">
                     {filteredSamples.map((s) => (
-                      <tr key={s.seq} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                        <td className="py-2 px-4 font-mono tabular-nums text-slate-500">{s.seq}</td>
-                        <td className="py-2 px-4 font-mono font-semibold">{s.method}</td>
-                        <td className="py-2 px-4 font-mono text-slate-700 dark:text-slate-300 max-w-[240px] truncate">
+                      <tr key={s.seq} className="hover:bg-[var(--accent-dim)]/40">
+                        <td className="py-2 px-4 tabular-nums text-[var(--ink-faint)]">{s.seq}</td>
+                        <td className="py-2 px-4 font-bold text-[var(--ink)]">{s.method}</td>
+                        <td className="py-2 px-4 text-[var(--ink-muted)] max-w-[240px] truncate">
                           {s.url}
                         </td>
-                        <td className="py-2 px-4 font-mono">
+                        <td className="py-2 px-4">
                           {s.status === 429 ? (
-                            <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                            <span className="text-amber-500 font-bold">
                               429 Rate Limited{s.retryAfter ? ` (Retry ${s.retryAfter}s)` : ''}
                             </span>
                           ) : s.status === 0 || s.error ? (
-                            <span className="text-red-600 dark:text-red-400">{s.error || 'Network Error'}</span>
+                            <span className="text-red-500">{s.error || 'Network Error'}</span>
                           ) : (
                             <span
                               className={
                                 s.status >= 200 && s.status < 300
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-slate-700 dark:text-slate-300'
+                                  ? 'text-emerald-500 font-bold'
+                                  : 'text-[var(--ink)]'
                               }
                             >
                               {s.status}
                             </span>
                           )}
                         </td>
-                        <td className="py-2 px-4 text-right font-mono tabular-nums">{s.durationMs} ms</td>
-                        <td className="py-2 px-4 text-right font-mono tabular-nums text-slate-500">{s.sizeBytes} B</td>
+                        <td className="py-2 px-4 text-right tabular-nums">{s.durationMs} ms</td>
+                        <td className="py-2 px-4 text-right tabular-nums text-[var(--ink-muted)]">{s.sizeBytes} B</td>
                       </tr>
                     ))}
                     {filteredSamples.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-6 text-center text-slate-500 dark:text-slate-400">
+                        <td colSpan={6} className="py-6 text-center text-[var(--ink-muted)]">
                           No request samples match the selected filter.
                         </td>
                       </tr>
@@ -834,22 +836,22 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
             </section>
 
             {/* Saved History */}
-            <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden flex flex-col">
-              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Run History</h3>
+            <section className="panel-chrome overflow-hidden flex flex-col">
+              <div className="px-5 py-3 border-b-2 border-[var(--border-strong)] bg-[var(--surface-deep)] flex items-center justify-between gap-2">
+                <h3 className="font-mono text-xs uppercase tracking-wider font-bold text-[var(--ink)]">Run History</h3>
                 {history.length > 0 && (
                   <button
                     type="button"
                     onClick={() => void onClearHistory()}
-                    className="text-xs text-slate-500 hover:text-red-600 whitespace-nowrap"
+                    className="font-mono text-[10px] uppercase text-[var(--ink-muted)] hover:text-red-500 whitespace-nowrap"
                   >
                     Clear History
                   </button>
                 )}
               </div>
-              <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-72 overflow-auto flex-1">
+              <div className="divide-y divide-[var(--border)] max-h-72 overflow-auto flex-1">
                 {history.length === 0 ? (
-                  <p className="p-5 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="p-5 font-mono text-xs text-[var(--ink-muted)]">
                     Completed load test runs are encrypted and stored in the local vault here.
                   </p>
                 ) : (
@@ -862,24 +864,24 @@ export const LoadTestPanel: React.FC<LoadTestPanelProps> = ({
                         onClick={() => setSelectedHistoryId(run.id)}
                         className={`w-full text-left px-4 py-3 transition-colors ${
                           selected
-                            ? 'bg-blue-50/70 dark:bg-blue-950/30'
-                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                            ? 'bg-[var(--accent-dim)]'
+                            : 'hover:bg-[var(--surface-elevated)]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          <span className="text-xs font-semibold text-[var(--ink)] truncate">
                             {run.suiteName}
                           </span>
-                          <span className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
+                          <span className="text-[11px] font-mono tabular-nums text-[var(--ink-muted)] shrink-0">
                             {run.requestsPerSec.toFixed(1)} rps
                           </span>
                         </div>
-                        <div className="mt-1 flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                        <div className="mt-1 flex items-center gap-2 text-[11px] font-mono tabular-nums text-[var(--ink-muted)]">
                           <span>p95 {run.p95Ms}ms</span>
                           <span aria-hidden="true">·</span>
-                          <span className="text-emerald-600 dark:text-emerald-400">{run.success2xx} OK</span>
+                          <span className="text-emerald-500">{run.success2xx} OK</span>
                           <span aria-hidden="true">·</span>
-                          <span className="text-amber-600 dark:text-amber-400">{run.rateLimited429} 429</span>
+                          <span className="text-amber-500">{run.rateLimited429} 429</span>
                         </div>
                       </button>
                     );

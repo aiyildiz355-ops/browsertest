@@ -448,19 +448,19 @@ export default function App() {
 
   if (!vault.unlocked) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
-        <div className="w-full max-w-md p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-4">
-          <div className="flex items-center gap-2.5 text-slate-900 dark:text-slate-100">
-            <Lock className="w-5 h-5 text-amber-500" aria-hidden="true" />
-            <h1 className="text-lg font-bold">Unlock PrismQA Local Vault</h1>
+      <div className="min-h-screen bg-[var(--bg-canvas)] flex items-center justify-center p-6">
+        <div className="w-full max-w-md p-6 panel-chrome space-y-4">
+          <div className="flex items-center gap-2.5 text-[var(--ink)]">
+            <Lock className="w-5 h-5 text-[var(--accent)]" aria-hidden="true" />
+            <h1 className="font-brand text-lg font-extrabold uppercase tracking-tight">Unlock PrismQA Local Vault</h1>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+          <p className="text-xs text-[var(--ink-muted)]">
             Your browser profiles, saved sessions, and test suites are encrypted with {vault.algorithm}. Enter your
             passphrase to decrypt and launch the workbench.
           </p>
           <form onSubmit={handleUnlockVault} className="space-y-3">
             <div>
-              <label htmlFor="unlock-pass" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">
+              <label htmlFor="unlock-pass" className="block font-mono text-[10px] uppercase text-[var(--ink-muted)] mb-1">
                 Vault Passphrase
               </label>
               <input
@@ -468,15 +468,15 @@ export default function App() {
                 type="password"
                 value={unlockPassphrase}
                 onChange={(e) => setUnlockPassphrase(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                className="w-full border border-[var(--border-strong)] bg-[var(--surface-deep)] px-3 py-2 text-sm font-mono text-[var(--ink)]"
                 required
               />
             </div>
-            {unlockError && <p className="text-xs text-red-600 dark:text-red-400">{unlockError}</p>}
+            {unlockError && <p className="font-mono text-xs text-red-500">{unlockError}</p>}
             <div className="flex items-center justify-between gap-2">
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold"
+                className="px-4 py-2 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] font-mono text-xs font-bold uppercase"
               >
                 Unlock Vault
               </button>
@@ -490,7 +490,7 @@ export default function App() {
                   setVault(res.vault);
                   setWorkspace(normalizeWorkspace(res.workspace));
                 }}
-                className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                className="font-mono text-xs text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
                 Reset to Default Workspace
               </button>
@@ -504,13 +504,14 @@ export default function App() {
   // Dedicated Pop-Out Chromium Window mode (?popout=1)
   if (isPopout) {
     return (
-      <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-        <header className="h-12 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 flex items-center justify-between gap-4">
+      <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink)]">
+        <header className="h-12 shrink-0 border-b-2 border-[var(--border-strong)] bg-[var(--surface)] px-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <span className="font-display text-sm font-bold tracking-tight whitespace-nowrap">
-              PrismQA Chromium Window
+            <span className="font-brand text-sm font-extrabold uppercase tracking-tight whitespace-nowrap inline-flex items-center gap-2">
+              <span className="inline-block w-2 h-2 bg-[var(--accent)] rotate-45" aria-hidden="true" />
+              <span>PrismQA Chromium Window</span>
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
+            <span className="font-mono text-[11px] text-[var(--ink-muted)] truncate tabular-nums">
               Profile: {activeProfile.name} · Proxy :{proxyPort || '—'}
             </span>
           </div>
@@ -518,8 +519,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => void handleToggleVideoRecording()}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
-                isVideoRecording ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-mono text-[11px] font-bold uppercase whitespace-nowrap ${
+                isVideoRecording ? 'bg-[#b91c1c] text-white' : 'bg-[#ef4444] text-white'
               }`}
             >
               {isVideoRecording ? (
@@ -536,7 +537,7 @@ export default function App() {
             </button>
             <a
               href="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-mono text-[11px] uppercase hover:border-[var(--accent)] whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Workbench</span>
@@ -578,7 +579,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--ink)]">
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -615,11 +616,11 @@ export default function App() {
           recordingsCount={workspace.recordings.length}
         />
 
-        <main className="flex-1 p-4 lg:p-6 overflow-auto space-y-4">
+        <main className="flex-1 p-4 overflow-auto space-y-4 bg-[var(--bg-canvas)]">
           {toastMsg && (
             <div
               role="status"
-              className="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-slate-200"
+              className="px-4 py-2.5 border-2 border-[var(--accent)] bg-[var(--surface)] font-mono text-xs font-medium text-[var(--ink)]"
             >
               {toastMsg}
             </div>

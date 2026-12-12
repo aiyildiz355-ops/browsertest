@@ -73,20 +73,21 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   recordingsCount,
 }) => {
   return (
-    <aside className="w-full lg:w-60 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 flex flex-col justify-between">
-      <div className="p-3 space-y-4">
-        <div>
+    <aside className="w-full lg:w-[280px] shrink-0 bg-[var(--sidebar-bg)] border-b-2 lg:border-b-0 lg:border-r-2 border-[var(--border-strong)] flex flex-col justify-between">
+      <div className="flex-1 min-h-0 flex flex-col">
+        <div className="p-3.5 border-b border-[var(--border)]">
           <label
             htmlFor="sidebar-profile-select"
-            className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
+            className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)] font-bold mb-2"
           >
-            Active Browser Profile
+            <span className="inline-block w-1.5 h-1.5 bg-[var(--accent)] shrink-0" aria-hidden="true" />
+            <span>Active Browser Profile</span>
           </label>
           <select
             id="sidebar-profile-select"
             value={activeProfile.id}
             onChange={(e) => onActivateProfile(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs font-medium text-slate-900 dark:text-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600"
+            className="w-full bg-[var(--surface)] border border-[var(--border-strong)] px-2.5 py-2 text-[11px] font-mono text-[var(--ink)] rounded-none focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
@@ -94,82 +95,106 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               </option>
             ))}
           </select>
-          <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums flex items-center gap-1.5 truncate">
-            <span>Proxy :{proxyPort || '—'}</span>
-            <span aria-hidden="true">·</span>
-            <span>{activeProfile.viewportWidth}×{activeProfile.viewportHeight}</span>
+          <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-mono text-[var(--ink-muted)] tabular-nums">
+            <span className="bg-[var(--surface)] px-1.5 py-0.5 border border-dashed border-[var(--border-strong)]">
+              PROXY :{proxyPort || '—'}
+            </span>
+            <span className="bg-[var(--surface)] px-1.5 py-0.5 border border-dashed border-[var(--border-strong)]">
+              {activeProfile.viewportWidth}×{activeProfile.viewportHeight}
+            </span>
           </div>
         </div>
 
-        <nav aria-label="Workbench navigation" className="flex lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            let countText: string | null = null;
-            if (item.id === 'browser' && networkCount > 0) countText = String(networkCount);
-            else if (item.id === 'scraper' && scrapeCount > 0) countText = String(scrapeCount);
-            else if (item.id === 'scripts' && scriptEventsCount > 0) countText = String(scriptEventsCount);
-            else if (item.id === 'extensions' && extensionsCount > 0) countText = String(extensionsCount);
-            else if (item.id === 'loadtest' && loadTestCount > 0) countText = String(loadTestCount);
-            else if (item.id === 'recordings' && recordingsCount > 0) countText = String(recordingsCount);
+        <div className="p-3.5 flex-1 min-h-0 flex flex-col">
+          <div className="hidden lg:flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-faint)] font-bold mb-2.5">
+            <span className="inline-block w-1.5 h-1.5 bg-[var(--accent)] shrink-0" aria-hidden="true" />
+            <span>Navigation</span>
+          </div>
 
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectTab(item.id)}
-                className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{item.label}</span>
-                </span>
-                {countText && (
-                  <span
-                    className={`tabular-nums text-[11px] ${
-                      active ? 'text-blue-100' : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {countText}
+          <nav
+            aria-label="Workbench navigation"
+            className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-y-auto pb-1 lg:pb-0 lg:pr-1"
+          >
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              let countText: string | null = null;
+              if (item.id === 'browser' && networkCount > 0) countText = String(networkCount);
+              else if (item.id === 'scraper' && scrapeCount > 0) countText = String(scrapeCount);
+              else if (item.id === 'scripts' && scriptEventsCount > 0) countText = String(scriptEventsCount);
+              else if (item.id === 'extensions' && extensionsCount > 0) countText = String(extensionsCount);
+              else if (item.id === 'loadtest' && loadTestCount > 0) countText = String(loadTestCount);
+              else if (item.id === 'recordings' && recordingsCount > 0) countText = String(recordingsCount);
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectTab(item.id)}
+                  className={`flex items-center justify-between gap-2.5 px-3 py-2 text-xs font-medium whitespace-nowrap shrink-0 border transition-colors ${
+                    active
+                      ? 'bg-[var(--surface-elevated)] border-[var(--accent)] text-[var(--ink)] font-semibold'
+                      : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink)] hover:bg-[var(--surface)]/70 hover:border-[var(--border)]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon
+                      className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[var(--accent)]' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>{item.label}</span>
                   </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+                  {countText && (
+                    <span
+                      className={`font-mono tabular-nums text-[10px] px-1.5 py-0.5 border ${
+                        active
+                          ? 'bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] font-bold'
+                          : 'bg-[var(--surface-elevated)] text-[var(--ink-muted)] border-[var(--border)]'
+                      }`}
+                    >
+                      {countText}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
       </div>
 
-      <div className="hidden lg:block p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-        <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 px-1">
-          <span className="flex items-center gap-1.5">
+      <div className="hidden lg:block border-t-2 border-[var(--border-strong)] p-3.5 bg-[var(--surface-deep)] space-y-2.5">
+        <div
+          className={`flex items-center justify-between text-[11px] font-mono px-2 py-1.5 border ${
+            vault.unlocked
+              ? 'bg-emerald-500/5 border-emerald-500/25 text-emerald-600 dark:text-emerald-400'
+              : 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400'
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5 font-bold">
             {vault.unlocked ? (
-              <Unlock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <Unlock className="w-3 h-3 shrink-0" aria-hidden="true" />
             ) : (
-              <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
             )}
             <span>{vault.unlocked ? 'Vault Encrypted' : 'Vault Locked'}</span>
           </span>
-          <span className="tabular-nums text-[11px] text-slate-500">AES-256</span>
+          <span className="tabular-nums text-[10px] text-[var(--ink-muted)]">AES-256</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={onToggleOfflineMode}
-            className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`flex items-center justify-center gap-1.5 px-2 py-2 border text-[11px] font-mono uppercase whitespace-nowrap transition-colors ${
               activeProfile.offlineMode
-                ? 'border-amber-500/60 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                ? 'border-amber-500/60 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)]'
             }`}
           >
             {activeProfile.offlineMode ? (
-              <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+              <WifiOff className="w-3 h-3" aria-hidden="true" />
             ) : (
-              <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
+              <Wifi className="w-3 h-3" aria-hidden="true" />
             )}
             <span>{activeProfile.offlineMode ? 'Offline' : 'Online'}</span>
           </button>
@@ -178,9 +203,9 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             type="button"
             onClick={onToggleDarkMode}
             aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium whitespace-nowrap transition-colors"
+            className="flex items-center justify-center gap-1.5 px-2 py-2 border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--ink-muted)] hover:text-[var(--ink)] text-[11px] font-mono uppercase whitespace-nowrap transition-colors"
           >
-            {darkMode ? <Sun className="w-3.5 h-3.5" aria-hidden="true" /> : <Moon className="w-3.5 h-3.5" aria-hidden="true" />}
+            {darkMode ? <Sun className="w-3 h-3" aria-hidden="true" /> : <Moon className="w-3 h-3" aria-hidden="true" />}
             <span>{darkMode ? 'Light' : 'Dark'}</span>
           </button>
         </div>
