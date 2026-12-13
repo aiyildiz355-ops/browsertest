@@ -184,6 +184,35 @@ export interface WorkspaceSnapshot {
   extensions?: ChromiumExtension[];
   loadTestSuites?: LoadTestSuite[];
   loadTestHistory?: LoadTestRunSummary[];
+  interceptorConfig?: RequestInterceptorConfig;
+}
+
+export interface RequestInterceptorConfig {
+  enabled: boolean;
+  urlPattern: string;
+  methods: string[];
+}
+
+export interface InterceptedRequest {
+  requestId: string;
+  tabId: string;
+  timestamp: string;
+  method: string;
+  url: string;
+  resourceType: string;
+  headers: Record<string, string>;
+  postData?: string;
+}
+
+export interface InterceptorResolution {
+  action: 'forward' | 'drop' | 'mock';
+  method?: string;
+  url?: string;
+  headers?: Record<string, string>;
+  postData?: string;
+  mockStatus?: number;
+  mockHeaders?: Record<string, string>;
+  mockBody?: string;
 }
 
 export interface ExportBundle {

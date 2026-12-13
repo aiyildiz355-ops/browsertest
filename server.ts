@@ -15,6 +15,7 @@ import { ScrapeLogger } from './server/scraper';
 import { decryptJsonPayload, EncryptedVaultStore } from './server/vault';
 import {
   createDefaultExtensions,
+  createDefaultInterceptorConfig,
   createDefaultLoadTestSuites,
   createDefaultScrapeConfig,
   createDefaultScriptMonitorConfig,
@@ -34,12 +35,16 @@ import type {
   ConsoleLogEntry,
   CookieItem,
   ExportBundle,
+  InterceptedRequest,
+  InterceptorResolution,
   LoadTestConfig,
   LoadTestRunSummary,
   LoadTestSuite,
+  MacroStep,
   MessagingRecord,
   NetworkLogEntry,
   PluginDefinition,
+  RequestInterceptorConfig,
   ScrapeConfig,
   ScrapedNetworkRecord,
   ScriptCompilationEvent,
@@ -74,6 +79,7 @@ function ensureSnapshotDefaults(ws: WorkspaceSnapshot): WorkspaceSnapshot {
     extensions: ws.extensions || createDefaultExtensions(),
     loadTestSuites: ws.loadTestSuites || createDefaultLoadTestSuites(),
     loadTestHistory: ws.loadTestHistory || [],
+    interceptorConfig: ws.interceptorConfig || createDefaultInterceptorConfig(),
   };
 }
 
@@ -121,6 +127,8 @@ export async function startWorkbenchServer(
   const getScrapeConfig = (): ScrapeConfig => getActiveSnapshot().scrapeConfig || createDefaultScrapeConfig();
   const getScriptConfig = (): ScriptMonitorConfig =>
     getActiveSnapshot().scriptMonitorConfig || createDefaultScriptMonitorConfig();
+  const getInterceptorConfig = (): RequestInterceptorConfig =>
+    getActiveSnapshot().interceptorConfig || createDefaultInterceptorConfig();
   const getExtensions = (): ChromiumExtension[] => getActiveSnapshot().extensions || createDefaultExtensions();
 
   const scrapeLogger = new ScrapeLogger(path.join(dataDir, 'scrapes'));
@@ -138,6 +146,7 @@ export async function startWorkbenchServer(
     initialPlugins: getPlugins(),
     initialScrapeConfig: getScrapeConfig(),
     initialScriptMonitorConfig: getScriptConfig(),
+    initialInterceptorConfig: getInterceptorConfig(),
     initialExtensions: getExtensions(),
   });
 
@@ -207,6 +216,10 @@ export async function startWorkbenchServer(
 
   chromium.on('tabs-changed', (payload) => {
     broadcastWs({ type: 'tabs', payload });
+  });
+
+  chromium.on('intercepts-changed', (payload: InterceptedRequest[]) => {
+    broadcastWs({ type: 'intercepts-changed', payload });
   });
 
   const recorder = new SessionVideoRecorder(path.join(dataDir, 'recordings'));
@@ -326,6 +339,7 @@ export async function startWorkbenchServer(
           messagingRecords: scrapeLogger.messagingRecords.slice(0, 100),
           scriptEvents: scrapeLogger.scriptEvents.slice(0, 120),
           activeLoadTest: loadTester.getLatestSummary(),
+          pendingIntercepts: chromium.getPendingIntercepts(),
         },
       }),
     );
@@ -357,6 +371,7 @@ export async function startWorkbenchServer(
       proxyPort,
       browser: chromium.getStatus(),
       workspace: vaultSummary.unlocked ? getActiveSnapshot() : null,
+      pendingIntercepts: chromium.getPendingIntercepts(),
     };
   }
 
@@ -374,6 +389,7 @@ export async function startWorkbenchServer(
       messagingRecords: scrapeLogger.messagingRecords.slice(0, 120),
       scriptEvents: scrapeLogger.scriptEvents.slice(0, 120),
       activeLoadTest: loadTester.getLatestSummary(),
+      pendingIntercepts: chromium.getPendingIntercepts(),
     });
   });
 
@@ -595,6 +611,56 @@ export async function startWorkbenchServer(
       res.json({ workspace: nextWorkspace });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to save script guard config' });
+    }
+  });
+
+  // Request Interceptor Routes (default disabled)
+  app.post('/api/interceptor/config', async (req, res) => {
+    try {
+      const body = (req.body || {}) as Partial<RequestInterceptorConfig>;
+      const cfg: RequestInterceptorConfig = {
+        enabled: Boolean(body.enabled),
+        urlPattern: typeof body.urlPattern === 'string' ? body.urlPattern : '',
+        methods: Array.isArray(body.methods)
+          ? body.methods.map((m) => String(m).toUpperCase()).filter(Boolean)
+          : ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+      };
+      const nextWorkspace = vault.updateSnapshot((ws) => ({
+        ...ensureSnapshotDefaults(ws),
+        interceptorConfig: cfg,
+      }));
+      await chromium.updateRuntimePolicies({ interceptorConfig: cfg });
+      broadcastWs({ type: 'state-sync', payload: getStatePayload() });
+      res.json({ workspace: nextWorkspace, pendingIntercepts: chromium.getPendingIntercepts() });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update interceptor config' });
+    }
+  });
+
+  app.post('/api/interceptor/resolve/:requestId', async (req, res) => {
+    try {
+      const body = (req.body || {}) as InterceptorResolution;
+      if (!body.action || !['forward', 'drop', 'mock'].includes(body.action)) {
+        res.status(400).json({ error: 'Invalid interceptor resolution action' });
+        return;
+      }
+      const ok = await chromium.resolveIntercept(req.params.requestId, body);
+      if (!ok) {
+        res.status(404).json({ error: 'Paused request no longer exists or already resolved' });
+        return;
+      }
+      res.json({ ok: true, pendingIntercepts: chromium.getPendingIntercepts() });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to resolve intercepted request' });
+    }
+  });
+
+  app.post('/api/interceptor/forward-all', async (_req, res) => {
+    try {
+      const forwarded = await chromium.forwardAllIntercepts();
+      res.json({ ok: true, forwarded, pendingIntercepts: chromium.getPendingIntercepts() });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to forward queued requests' });
     }
   });
 
@@ -1078,6 +1144,7 @@ export async function startWorkbenchServer(
       await chromium.updateRuntimePolicies({
         scrapeConfig: nextWorkspace.scrapeConfig,
         scriptMonitorConfig: nextWorkspace.scriptMonitorConfig,
+        interceptorConfig: nextWorkspace.interceptorConfig,
         extensions: nextWorkspace.extensions,
       });
       await chromium.launch(getActiveProfile(), nextWorkspace.plugins, '/sandbox/shop');

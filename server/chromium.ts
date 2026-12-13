@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import WebSocket from 'ws';
+import { createDefaultInterceptorConfig } from '../src/shared/defaults';
 import { buildChromiumCandidatePaths } from '../src/shared/electronConfig';
+import { shouldInterceptRequest } from '../src/shared/interceptor';
 import {
   buildExtensionInitScripts,
   buildPrivacyInitScript,
@@ -19,10 +21,13 @@ import type {
   ChromiumExtension,
   ConsoleLogEntry,
   CookieItem,
+  InterceptedRequest,
+  InterceptorResolution,
   MacroStep,
   MessagingRecord,
   NetworkLogEntry,
   PluginDefinition,
+  RequestInterceptorConfig,
   SavedSessionState,
   ScrapeConfig,
   ScriptCompilationEvent,
@@ -218,7 +223,7 @@ interface TabSession {
   telemetryScriptId: string | null;
   extensionScriptId: string | null;
   wsUrls: Map<string, string>;
-  cdpPendingRequests: Map<string, { url: string; method: string; startMs: number; headers: Record<string, string>; type: string }>;
+  cdpPendingRequests: Map<string, { url: string; method: string; startMs: number; headers: Record<string, string>; type: string; postData?: string }>;
 }
 
 export class ChromiumEngine extends EventEmitter {
@@ -233,6 +238,7 @@ export class ChromiumEngine extends EventEmitter {
   private activePlugins: PluginDefinition[];
   private scrapeConfig: ScrapeConfig;
   private scriptMonitorConfig: ScriptMonitorConfig;
+  private interceptorConfig: RequestInterceptorConfig;
   private extensions: ChromiumExtension[];
   private isMacroRecording = false;
   private isAutomationRunning = false;
@@ -240,6 +246,7 @@ export class ChromiumEngine extends EventEmitter {
   private challengeResolver: ((resumed: boolean) => void) | null = null;
   private lastFrameBase64: string | null = null;
   private lastCookieMap = new Map<string, string>();
+  private pendingIntercepts = new Map<string, { item: InterceptedRequest; cdp: CdpClient }>();
 
   constructor(options: {
     proxyPort: number;
@@ -249,6 +256,7 @@ export class ChromiumEngine extends EventEmitter {
     initialPlugins: PluginDefinition[];
     initialScrapeConfig: ScrapeConfig;
     initialScriptMonitorConfig: ScriptMonitorConfig;
+    initialInterceptorConfig?: RequestInterceptorConfig;
     initialExtensions: ChromiumExtension[];
   }) {
     super();
@@ -260,7 +268,77 @@ export class ChromiumEngine extends EventEmitter {
     this.activePlugins = options.initialPlugins;
     this.scrapeConfig = options.initialScrapeConfig;
     this.scriptMonitorConfig = options.initialScriptMonitorConfig;
+    this.interceptorConfig = options.initialInterceptorConfig || createDefaultInterceptorConfig();
     this.extensions = options.initialExtensions;
+  }
+
+  public getPendingIntercepts(): InterceptedRequest[] {
+    return Array.from(this.pendingIntercepts.values()).map((entry) => entry.item);
+  }
+
+  public async resolveIntercept(requestId: string, resolution: InterceptorResolution): Promise<boolean> {
+    const pending = this.pendingIntercepts.get(requestId);
+    if (!pending) return false;
+
+    this.pendingIntercepts.delete(requestId);
+    this.emit('intercepts-changed', this.getPendingIntercepts());
+
+    try {
+      if (resolution.action === 'drop') {
+        await pending.cdp.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+        return true;
+      }
+
+      if (resolution.action === 'mock') {
+        const headersMap = resolution.mockHeaders || { 'Content-Type': 'application/json' };
+        const responseHeaders = Object.entries(headersMap)
+          .filter(([k]) => k.trim().length > 0)
+          .map(([name, value]) => ({ name, value: String(value) }));
+        const bodyBase64 = Buffer.from(resolution.mockBody || '', 'utf8').toString('base64');
+        await pending.cdp.send('Fetch.fulfillRequest', {
+          requestId,
+          responseCode: Number(resolution.mockStatus) || 200,
+          responseHeaders,
+          body: bodyBase64,
+        });
+        return true;
+      }
+
+      const continueParams: Record<string, unknown> = { requestId };
+      const finalMethod = (resolution.method || pending.item.method || 'GET').toUpperCase();
+      if (resolution.method && finalMethod !== pending.item.method) {
+        continueParams.method = finalMethod;
+      }
+      if (resolution.url && resolution.url !== pending.item.url) {
+        continueParams.url = resolution.url;
+      }
+      if (resolution.headers) {
+        continueParams.headers = Object.entries(resolution.headers)
+          .filter(([k]) => k.trim().length > 0)
+          .map(([name, value]) => ({ name, value: String(value) }));
+      }
+      if (
+        resolution.postData !== undefined &&
+        finalMethod !== 'GET' &&
+        finalMethod !== 'HEAD'
+      ) {
+        continueParams.postData = Buffer.from(resolution.postData, 'utf8').toString('base64');
+      }
+      await pending.cdp.send('Fetch.continueRequest', continueParams);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public async forwardAllIntercepts(): Promise<number> {
+    const ids = Array.from(this.pendingIntercepts.keys());
+    let count = 0;
+    for (const id of ids) {
+      const ok = await this.resolveIntercept(id, { action: 'forward' });
+      if (ok) count++;
+    }
+    return count;
   }
 
   public setLocalOrigin(origin: string): void {
@@ -500,6 +578,13 @@ export class ChromiumEngine extends EventEmitter {
     const idx = this.tabs.findIndex((t) => t.id === tabId);
     if (idx === -1) return this.getTabs();
 
+    for (const [reqId, pending] of Array.from(this.pendingIntercepts.entries())) {
+      if (pending.item.tabId === tabId) {
+        this.pendingIntercepts.delete(reqId);
+      }
+    }
+    this.emit('intercepts-changed', this.getPendingIntercepts());
+
     const [removed] = this.tabs.splice(idx, 1);
     try {
       removed.cdp.close();
@@ -533,6 +618,10 @@ export class ChromiumEngine extends EventEmitter {
     if (this.challengeResolver) {
       this.challengeResolver(false);
       this.challengeResolver = null;
+    }
+    if (this.pendingIntercepts.size > 0) {
+      this.pendingIntercepts.clear();
+      this.emit('intercepts-changed', []);
     }
     for (const tab of this.tabs) {
       tab.cdp.close();
@@ -710,7 +799,7 @@ export class ChromiumEngine extends EventEmitter {
     // Network + WebSocket telemetry
     cdp.on('Network.requestWillBeSent', (params: Record<string, unknown>) => {
       const requestId = String(params.requestId || '');
-      const req = params.request as { url?: string; method?: string; headers?: Record<string, string> } | undefined;
+      const req = params.request as { url?: string; method?: string; headers?: Record<string, string>; postData?: string } | undefined;
       if (!requestId || !req?.url) return;
       tab.cdpPendingRequests.set(requestId, {
         url: req.url,
@@ -718,6 +807,7 @@ export class ChromiumEngine extends EventEmitter {
         startMs: Date.now(),
         headers: req.headers || {},
         type: String(params.type || 'Other').toLowerCase(),
+        postData: typeof req.postData === 'string' ? req.postData.slice(0, 4000) : undefined,
       });
     });
 
@@ -757,6 +847,7 @@ export class ChromiumEngine extends EventEmitter {
           sizeBytes: resp.encodedDataLength || 0,
           requestHeaders: pending.headers,
           responseHeaders: resp.headers || {},
+          requestBody: pending.postData,
         } satisfies NetworkLogEntry);
       }
       tab.cdpPendingRequests.delete(requestId);
@@ -845,11 +936,17 @@ export class ChromiumEngine extends EventEmitter {
       } satisfies ScriptCompilationEvent);
     });
 
-    // External Script URL Blocking via CDP Fetch interception
+    // External Script URL Blocking & Request Interceptor via CDP Fetch interception
     cdp.on('Fetch.requestPaused', async (params: Record<string, unknown>) => {
       const requestId = String(params.requestId || '');
-      const req = params.request as { url?: string } | undefined;
+      const req = params.request as {
+        url?: string;
+        method?: string;
+        headers?: Record<string, string>;
+        postData?: string;
+      } | undefined;
       const reqUrl = String(req?.url || '');
+      const reqMethod = String(req?.method || 'GET').toUpperCase();
       const resourceType = String(params.resourceType || '');
 
       try {
@@ -871,6 +968,23 @@ export class ChromiumEngine extends EventEmitter {
           await cdp.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
           return;
         }
+
+        if (this.interceptorConfig.enabled && shouldInterceptRequest(reqUrl, reqMethod, this.interceptorConfig)) {
+          const item: InterceptedRequest = {
+            requestId,
+            tabId: tab.id,
+            timestamp: new Date().toISOString(),
+            method: reqMethod,
+            url: reqUrl,
+            resourceType,
+            headers: req?.headers || {},
+            postData: typeof req?.postData === 'string' ? req.postData : undefined,
+          };
+          this.pendingIntercepts.set(requestId, { item, cdp });
+          this.emit('intercepts-changed', this.getPendingIntercepts());
+          return;
+        }
+
         await cdp.send('Fetch.continueRequest', { requestId });
       } catch {
         // Ignore if request/tab already closed
@@ -1039,9 +1153,13 @@ export class ChromiumEngine extends EventEmitter {
       tab.extensionScriptId = addedExt?.identifier || null;
     }
 
-    // Enable or disable CDP Fetch script URL blocking
+    // Enable or disable CDP Fetch for Request Interceptor or Script URL blocking
     try {
-      if (this.scriptMonitorConfig.enabled && this.scriptMonitorConfig.blockedUrlPatterns.length > 0) {
+      if (this.interceptorConfig.enabled) {
+        await tab.cdp.send('Fetch.enable', {
+          patterns: [{ urlPattern: '*', requestStage: 'Request' }],
+        });
+      } else if (this.scriptMonitorConfig.enabled && this.scriptMonitorConfig.blockedUrlPatterns.length > 0) {
         await tab.cdp.send('Fetch.enable', {
           patterns: [{ urlPattern: '*', requestStage: 'Request', resourceType: 'Script' }],
         });
@@ -1065,10 +1183,18 @@ export class ChromiumEngine extends EventEmitter {
   public async updateRuntimePolicies(options: {
     scrapeConfig?: ScrapeConfig;
     scriptMonitorConfig?: ScriptMonitorConfig;
+    interceptorConfig?: RequestInterceptorConfig;
     extensions?: ChromiumExtension[];
   }): Promise<void> {
     if (options.scrapeConfig) this.scrapeConfig = options.scrapeConfig;
     if (options.scriptMonitorConfig) this.scriptMonitorConfig = options.scriptMonitorConfig;
+    if (options.interceptorConfig) {
+      const wasEnabled = this.interceptorConfig.enabled;
+      this.interceptorConfig = options.interceptorConfig;
+      if (wasEnabled && !options.interceptorConfig.enabled) {
+        await this.forwardAllIntercepts();
+      }
+    }
     if (options.extensions) this.extensions = options.extensions;
     for (const tab of this.tabs) {
       await this.applySettingsToTab(tab);

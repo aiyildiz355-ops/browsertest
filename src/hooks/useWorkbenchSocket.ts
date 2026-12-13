@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   BrowserTabInfo,
   ConsoleLogEntry,
+  InterceptedRequest,
   LoadTestRunSummary,
   MacroStep,
   MessagingRecord,
@@ -43,12 +44,14 @@ interface UseWorkbenchSocketOptions {
     messagingRecords?: MessagingRecord[];
     scriptEvents?: ScriptCompilationEvent[];
     activeLoadTest?: LoadTestRunSummary | null;
+    pendingIntercepts?: InterceptedRequest[];
   }) => void;
   onStateSync: (data: {
     vault: VaultStateSummary;
     proxyPort: number;
     browser: BrowserRuntimeStatus;
     workspace: WorkspaceSnapshot | null;
+    pendingIntercepts?: InterceptedRequest[];
   }) => void;
   onFrame: (frame: ScreencastFrame) => void;
   onNavigated: (url: string) => void;
@@ -60,6 +63,7 @@ interface UseWorkbenchSocketOptions {
   onScrapeMessaging: (entry: MessagingRecord) => void;
   onScriptEvent: (entry: ScriptCompilationEvent) => void;
   onLoadTestProgress: (summary: LoadTestRunSummary) => void;
+  onInterceptsChanged: (items: InterceptedRequest[]) => void;
   onMacroRecorded: (step: MacroStep) => void;
   onAutomationStep: (status: { stepId: string; status: string; description: string }) => void;
   onChallengePaused: (info: { selector: string; url: string }) => void;
@@ -125,6 +129,9 @@ export function useWorkbenchSocket(options: UseWorkbenchSocketOptions) {
               break;
             case 'load-test-progress':
               callbacksRef.current.onLoadTestProgress(msg.payload as LoadTestRunSummary);
+              break;
+            case 'intercepts-changed':
+              callbacksRef.current.onInterceptsChanged(msg.payload as InterceptedRequest[]);
               break;
             case 'macro-recorded':
               callbacksRef.current.onMacroRecorded(msg.payload as MacroStep);

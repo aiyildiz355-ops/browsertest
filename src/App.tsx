@@ -17,6 +17,7 @@ import { TopBar, type WorkbenchTab } from './components/TopBar';
 import { useWorkbenchSocket, type BrowserRuntimeStatus, type ScreencastFrame } from './hooks/useWorkbenchSocket';
 import {
   createDefaultExtensions,
+  createDefaultInterceptorConfig,
   createDefaultLoadTestSuites,
   createDefaultScrapeConfig,
   createDefaultScriptMonitorConfig,
@@ -29,6 +30,8 @@ import type {
   ConsoleLogEntry,
   CookieItem,
   ExportBundle,
+  InterceptedRequest,
+  InterceptorResolution,
   LoadTestConfig,
   LoadTestRunSummary,
   LoadTestSuite,
@@ -36,6 +39,7 @@ import type {
   MessagingRecord,
   NetworkLogEntry,
   PluginDefinition,
+  RequestInterceptorConfig,
   ScrapeConfig,
   ScrapedNetworkRecord,
   ScriptCompilationEvent,
@@ -67,6 +71,7 @@ function normalizeWorkspace(ws: WorkspaceSnapshot): WorkspaceSnapshot {
     extensions: ws.extensions || createDefaultExtensions(),
     loadTestSuites: ws.loadTestSuites || createDefaultLoadTestSuites(),
     loadTestHistory: ws.loadTestHistory || [],
+    interceptorConfig: ws.interceptorConfig || createDefaultInterceptorConfig(),
   };
 }
 
@@ -107,6 +112,7 @@ export default function App() {
   const [messagingRecords, setMessagingRecords] = useState<MessagingRecord[]>([]);
   const [scriptEvents, setScriptEvents] = useState<ScriptCompilationEvent[]>([]);
   const [activeLoadTest, setActiveLoadTest] = useState<LoadTestRunSummary | null>(null);
+  const [pendingIntercepts, setPendingIntercepts] = useState<InterceptedRequest[]>([]);
   const [cookies, setCookies] = useState<CookieItem[]>([]);
   const [recordedSteps, setRecordedSteps] = useState<MacroStep[]>([]);
   const [lastStepStatus, setLastStepStatus] = useState<{ stepId: string; status: string; description: string } | null>(
@@ -172,6 +178,7 @@ export default function App() {
       if (data.messagingRecords) setMessagingRecords(data.messagingRecords);
       if (data.scriptEvents) setScriptEvents(data.scriptEvents);
       if (data.activeLoadTest !== undefined) setActiveLoadTest(data.activeLoadTest);
+      if (data.pendingIntercepts) setPendingIntercepts(data.pendingIntercepts);
       void refreshCookies();
     },
     onStateSync: (data) => {
@@ -183,6 +190,7 @@ export default function App() {
         setWorkspace(norm);
         syncOfflineMirror(norm);
       }
+      if (data.pendingIntercepts) setPendingIntercepts(data.pendingIntercepts);
     },
     onFrame: (frame) => {
       setLatestFrame(frame);
@@ -215,6 +223,9 @@ export default function App() {
     onLoadTestProgress: (summary) => {
       setActiveLoadTest(summary);
     },
+    onInterceptsChanged: (items) => {
+      setPendingIntercepts(items);
+    },
     onMacroRecorded: (step) => {
       setRecordedSteps((prev) => [...prev, step]);
     },
@@ -243,6 +254,7 @@ export default function App() {
       messagingRecords?: MessagingRecord[];
       scriptEvents?: ScriptCompilationEvent[];
       activeLoadTest?: LoadTestRunSummary | null;
+      pendingIntercepts?: InterceptedRequest[];
     }>('/api/state')
       .then((data) => {
         setVault(data.vault);
@@ -260,6 +272,7 @@ export default function App() {
         if (data.messagingRecords) setMessagingRecords(data.messagingRecords);
         if (data.scriptEvents) setScriptEvents(data.scriptEvents);
         if (data.activeLoadTest !== undefined) setActiveLoadTest(data.activeLoadTest);
+        if (data.pendingIntercepts) setPendingIntercepts(data.pendingIntercepts);
       })
       .catch(async () => {
         const cached = await loadOfflineWorkspace();
@@ -294,6 +307,7 @@ export default function App() {
   const extensions = workspace.extensions || createDefaultExtensions();
   const loadTestSuites = workspace.loadTestSuites || createDefaultLoadTestSuites();
   const loadTestHistory = workspace.loadTestHistory || [];
+  const interceptorConfig = workspace.interceptorConfig || createDefaultInterceptorConfig();
 
   const handleToggleVideoRecording = async () => {
     if (isVideoRecording) {
@@ -667,6 +681,45 @@ export default function App() {
                     ? `Upstream ${activeProfile.upstreamProxy.host}:${activeProfile.upstreamProxy.port}`
                     : 'Direct Route'
                 }
+                interceptorConfig={interceptorConfig}
+                pendingIntercepts={pendingIntercepts}
+                onUpdateInterceptorConfig={async (cfg: RequestInterceptorConfig) => {
+                  const res = await apiJson<{ workspace: WorkspaceSnapshot; pendingIntercepts: InterceptedRequest[] }>(
+                    '/api/interceptor/config',
+                    {
+                      method: 'POST',
+                      body: JSON.stringify(cfg),
+                    },
+                  );
+                  const norm = normalizeWorkspace(res.workspace);
+                  setWorkspace(norm);
+                  syncOfflineMirror(norm);
+                  setPendingIntercepts(res.pendingIntercepts || []);
+                  showToast(
+                    cfg.enabled
+                      ? 'Request Interceptor enabled — matching requests will pause for inspection.'
+                      : 'Request Interceptor disabled — queued requests forwarded.',
+                  );
+                }}
+                onResolveIntercept={async (requestId: string, resolution: InterceptorResolution) => {
+                  const res = await apiJson<{ pendingIntercepts: InterceptedRequest[] }>(
+                    `/api/interceptor/resolve/${encodeURIComponent(requestId)}`,
+                    {
+                      method: 'POST',
+                      body: JSON.stringify(resolution),
+                    },
+                  );
+                  setPendingIntercepts(res.pendingIntercepts || []);
+                }}
+                onForwardAllIntercepts={async () => {
+                  const res = await apiJson<{ forwarded: number; pendingIntercepts: InterceptedRequest[] }>(
+                    '/api/interceptor/forward-all',
+                    { method: 'POST' },
+                  );
+                  setPendingIntercepts(res.pendingIntercepts || []);
+                  showToast(`Forwarded ${res.forwarded} paused request(s).`);
+                }}
+                onNotify={showToast}
                 onRefreshCookies={() => void refreshCookies()}
                 onAddCookie={async (cookie) => {
                   const res = await apiJson<{ cookies: CookieItem[] }>('/api/cookies', {

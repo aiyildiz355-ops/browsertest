@@ -1,6 +1,30 @@
-import React, { useMemo, useState } from 'react';
-import { Trash2, Plus, RefreshCw, Search, Network, Cookie, Terminal } from 'lucide-react';
-import type { ConsoleLogEntry, CookieItem, NetworkLogEntry } from '../shared/types';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Trash2,
+  Plus,
+  RefreshCw,
+  Search,
+  Network,
+  Cookie,
+  Terminal,
+  Copy,
+  Check,
+  PauseCircle,
+  Play,
+  XCircle,
+  FastForward,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { buildCurlBashCommand, networkEntryToCurlBash } from '../shared/curl';
+import { formatHeadersMapToText, parseHeadersTextToMap } from '../shared/interceptor';
+import type {
+  ConsoleLogEntry,
+  CookieItem,
+  InterceptedRequest,
+  InterceptorResolution,
+  NetworkLogEntry,
+  RequestInterceptorConfig,
+} from '../shared/types';
 
 interface InspectorPanelProps {
   networkLogs: NetworkLogEntry[];
@@ -8,11 +32,44 @@ interface InspectorPanelProps {
   cookies: CookieItem[];
   proxyPort: number;
   upstreamLabel: string;
+  interceptorConfig: RequestInterceptorConfig;
+  pendingIntercepts: InterceptedRequest[];
+  onUpdateInterceptorConfig: (cfg: RequestInterceptorConfig) => Promise<void>;
+  onResolveIntercept: (requestId: string, resolution: InterceptorResolution) => Promise<void>;
+  onForwardAllIntercepts: () => Promise<void>;
+  onNotify: (msg: string) => void;
   onRefreshCookies: () => void;
   onAddCookie: (cookie: CookieItem) => Promise<void>;
   onDeleteCookie: (name: string, domain: string, path: string) => Promise<void>;
   onClearCookies: () => Promise<void>;
   onClearLogs: (target: 'network' | 'console') => void;
+}
+
+const INTERCEPT_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+
+async function copyTextWithFallback(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall back to execCommand below
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
@@ -21,22 +78,69 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   cookies,
   proxyPort,
   upstreamLabel,
+  interceptorConfig,
+  pendingIntercepts,
+  onUpdateInterceptorConfig,
+  onResolveIntercept,
+  onForwardAllIntercepts,
+  onNotify,
   onRefreshCookies,
   onAddCookie,
   onDeleteCookie,
   onClearCookies,
   onClearLogs,
 }) => {
-  const [subTab, setSubTab] = useState<'network' | 'cookies' | 'console'>('network');
+  const [subTab, setSubTab] = useState<'network' | 'interceptor' | 'cookies' | 'console'>('network');
   const [search, setSearch] = useState('');
   const [methodFilter, setMethodFilter] = useState<string>('ALL');
   const [selectedLog, setSelectedLog] = useState<NetworkLogEntry | null>(null);
   const [consoleLevel, setConsoleLevel] = useState<string>('ALL');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Interceptor filter draft & active paused request editor state
+  const [urlPatternDraft, setUrlPatternDraft] = useState(interceptorConfig.urlPattern);
+  const [methodsDraft, setMethodsDraft] = useState<string[]>(interceptorConfig.methods);
+  const [selectedInterceptId, setSelectedInterceptId] = useState<string | null>(null);
+  const [editMethod, setEditMethod] = useState('GET');
+  const [editUrl, setEditUrl] = useState('');
+  const [editHeadersText, setEditHeadersText] = useState('');
+  const [editBody, setEditBody] = useState('');
+  const [mockMode, setMockMode] = useState(false);
+  const [mockStatus, setMockStatus] = useState('200');
+  const [mockBody, setMockBody] = useState('{"intercepted":true,"mocked":true}');
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   const [cookieName, setCookieName] = useState('');
   const [cookieValue, setCookieValue] = useState('');
   const [cookieDomain, setCookieDomain] = useState('127.0.0.1');
   const [cookiePath, setCookiePath] = useState('/');
+
+  useEffect(() => {
+    setUrlPatternDraft(interceptorConfig.urlPattern);
+    setMethodsDraft(interceptorConfig.methods);
+  }, [interceptorConfig.urlPattern, interceptorConfig.methods]);
+
+  const activeIntercept = useMemo(() => {
+    if (pendingIntercepts.length === 0) return null;
+    if (selectedInterceptId) {
+      const found = pendingIntercepts.find((item) => item.requestId === selectedInterceptId);
+      if (found) return found;
+    }
+    return pendingIntercepts[0];
+  }, [pendingIntercepts, selectedInterceptId]);
+
+  useEffect(() => {
+    if (!activeIntercept) {
+      setSelectedInterceptId(null);
+      return;
+    }
+    setSelectedInterceptId(activeIntercept.requestId);
+    setEditMethod(activeIntercept.method);
+    setEditUrl(activeIntercept.url);
+    setEditHeadersText(formatHeadersMapToText(activeIntercept.headers));
+    setEditBody(activeIntercept.postData || '');
+    setMockMode(false);
+  }, [activeIntercept?.requestId]);
 
   const filteredNetwork = useMemo(() => {
     return networkLogs.filter((entry) => {
@@ -71,6 +175,69 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     });
   }, [consoleLogs, consoleLevel, search]);
 
+  const handleCopyCurl = async (curlCmd: string, id: string) => {
+    await copyTextWithFallback(curlCmd);
+    setCopiedId(id);
+    onNotify('Copied request as cURL (bash).');
+    window.setTimeout(() => {
+      setCopiedId((curr) => (curr === id ? null : curr));
+    }, 1800);
+  };
+
+  const handleToggleInterceptor = async () => {
+    await onUpdateInterceptorConfig({
+      enabled: !interceptorConfig.enabled,
+      urlPattern: urlPatternDraft,
+      methods: methodsDraft,
+    });
+  };
+
+  const handleSaveInterceptorFilter = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onUpdateInterceptorConfig({
+      enabled: interceptorConfig.enabled,
+      urlPattern: urlPatternDraft,
+      methods: methodsDraft,
+    });
+    onNotify('Saved Request Interceptor rules.');
+  };
+
+  const toggleDraftMethod = (method: string) => {
+    setMethodsDraft((prev) =>
+      prev.includes(method) ? prev.filter((m) => m !== method) : [...prev, method],
+    );
+  };
+
+  const handleResolveActive = async (action: 'forward' | 'drop' | 'mock') => {
+    if (!activeIntercept) return;
+    setResolvingId(activeIntercept.requestId);
+    try {
+      if (action === 'drop') {
+        await onResolveIntercept(activeIntercept.requestId, { action: 'drop' });
+        onNotify(`Dropped ${activeIntercept.method} ${activeIntercept.url}`);
+      } else if (action === 'mock') {
+        await onResolveIntercept(activeIntercept.requestId, {
+          action: 'mock',
+          mockStatus: Number(mockStatus) || 200,
+          mockHeaders: { 'Content-Type': 'application/json' },
+          mockBody,
+        });
+        onNotify(`Fulfilled ${activeIntercept.url} with mock ${mockStatus || 200} response.`);
+      } else {
+        await onResolveIntercept(activeIntercept.requestId, {
+          action: 'forward',
+          method: editMethod,
+          url: editUrl,
+          headers: parseHeadersTextToMap(editHeadersText),
+          postData: editBody,
+        });
+        onNotify(`Forwarded ${editMethod} ${editUrl}`);
+      }
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
   const handleCreateCookie = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cookieName.trim()) return;
@@ -85,6 +252,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     setCookieValue('');
   };
 
+  const selectedCurlPreview = useMemo(() => {
+    return selectedLog ? networkEntryToCurlBash(selectedLog) : '';
+  }, [selectedLog]);
+
   return (
     <section
       aria-label="Real-time Inspector"
@@ -92,7 +263,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     >
       {/* Inspector Header Tabs */}
       <div className="px-3 border-b-2 border-[var(--border-strong)] bg-[var(--surface-deep)] flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-end gap-1 pt-1">
+        <div className="flex items-end gap-1 pt-1 overflow-x-auto">
           <button
             type="button"
             onClick={() => setSubTab('network')}
@@ -103,7 +274,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             }`}
           >
             <Network className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Network ({networkLogs.length})</span>
+            <span className="tabular-nums">Network ({networkLogs.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('interceptor')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-[11px] font-mono uppercase whitespace-nowrap border-t-2 transition-colors ${
+              subTab === 'interceptor'
+                ? 'bg-[var(--surface)] text-[var(--ink)] font-bold border-t-[var(--accent)] border-x border-x-[var(--border-strong)]'
+                : 'border-t-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <PauseCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="tabular-nums">Interceptor ({pendingIntercepts.length})</span>
           </button>
           <button
             type="button"
@@ -118,7 +301,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             }`}
           >
             <Cookie className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Cookies ({cookies.length})</span>
+            <span className="tabular-nums">Cookies ({cookies.length})</span>
           </button>
           <button
             type="button"
@@ -130,25 +313,46 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             }`}
           >
             <Terminal className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Console ({consoleLogs.length})</span>
+            <span className="tabular-nums">Console ({consoleLogs.length})</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 py-1.5">
-          <span className="font-mono text-[10px] text-[var(--ink-muted)] bg-[var(--surface-elevated)] px-2 py-1 border border-[var(--border)] tabular-nums">
-            Middleman 127.0.0.1:{proxyPort} · {upstreamLabel}
+        <div className="flex flex-wrap items-center gap-2 py-1.5">
+          <button
+            type="button"
+            aria-pressed={interceptorConfig.enabled}
+            onClick={() => void handleToggleInterceptor()}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 border font-mono text-[11px] uppercase whitespace-nowrap transition-colors ${
+              interceptorConfig.enabled
+                ? 'border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--ink)] font-bold'
+                : 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:border-[var(--accent)]'
+            }`}
+          >
+            <PauseCircle className="w-3 h-3" aria-hidden="true" />
+            <span>{interceptorConfig.enabled ? 'Intercept: On' : 'Intercept: Off'}</span>
+          </button>
+
+          <span
+            className="hidden 2xl:inline-flex font-mono text-[10px] text-[var(--ink-muted)] bg-[var(--surface-elevated)] px-2 py-1 border border-[var(--border)] tabular-nums"
+            title={`Middleman 127.0.0.1:${proxyPort} · ${upstreamLabel}`}
+          >
+            Middleman :{proxyPort} · {upstreamLabel}
           </span>
-          <div className="relative">
-            <Search className="w-3 h-3 text-[var(--ink-faint)] absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
-            <input
-              type="text"
-              aria-label="Filter inspector entries"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter..."
-              className="pl-7 pr-2.5 py-1 w-40 border border-[var(--border-strong)] bg-[var(--surface-deep)] font-mono text-[11px] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
-            />
-          </div>
+
+          {subTab !== 'interceptor' && (
+            <div className="relative">
+              <Search className="w-3 h-3 text-[var(--ink-faint)] absolute left-2 top-1/2 -translate-y-1/2" aria-hidden="true" />
+              <input
+                type="text"
+                aria-label="Filter inspector entries"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter..."
+                className="pl-6 pr-2 py-1 w-32 border border-[var(--border-strong)] bg-[var(--surface-deep)] font-mono text-[11px] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+          )}
+
           {subTab === 'network' && (
             <>
               <select
@@ -160,6 +364,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <option value="ALL">All Methods</option>
                 <option value="GET">GET</option>
                 <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="DELETE">DELETE</option>
                 <option value="CONNECT">CONNECT</option>
               </select>
               <button
@@ -221,10 +427,35 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </div>
       </div>
 
+      {/* Inline Alert Bar when requests are paused and user is viewing another tab */}
+      {pendingIntercepts.length > 0 && subTab !== 'interceptor' && (
+        <div className="px-3 py-2 bg-[var(--accent-dim)] border-b border-[var(--accent)] flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+          <span className="text-[var(--ink)] font-semibold tabular-nums">
+            {pendingIntercepts.length} request(s) paused by Request Interceptor
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSubTab('interceptor')}
+              className="px-2.5 py-1 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] font-bold uppercase text-[11px]"
+            >
+              Inspect Queue
+            </button>
+            <button
+              type="button"
+              onClick={() => void onForwardAllIntercepts()}
+              className="px-2.5 py-1 border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] uppercase text-[11px]"
+            >
+              Forward All
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* SubTab 1: Real-Time Network Traffic */}
       {subTab === 'network' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)]">
-          <div className={`${selectedLog ? 'lg:col-span-7' : 'lg:col-span-12'} max-h-64 overflow-auto`}>
+          <div className={`${selectedLog ? 'lg:col-span-7' : 'lg:col-span-12'} max-h-72 overflow-auto`}>
             {filteredNetwork.length === 0 ? (
               <div className="p-8 text-center font-mono text-xs text-[var(--ink-muted)]">
                 No HTTP traffic captured yet. Navigate inside the built-in browser to inspect middleman proxy requests.
@@ -233,17 +464,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <table className="w-full text-left border-collapse font-mono text-[11px]">
                 <thead className="sticky top-0 bg-[var(--sidebar-bg)] border-b-2 border-[var(--border-strong)] text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)]">
                   <tr>
-                    <th className="py-2 px-3 font-bold">Method</th>
-                    <th className="py-2 px-3 font-bold">Status</th>
-                    <th className="py-2 px-3 font-bold">Host & Path</th>
-                    <th className="py-2 px-3 font-bold">Route</th>
-                    <th className="py-2 px-3 font-bold text-right">Time</th>
-                    <th className="py-2 px-3 font-bold text-right">Size</th>
+                    <th className="py-2 px-2.5 font-bold">Method</th>
+                    <th className="py-2 px-2.5 font-bold">Status</th>
+                    <th className="py-2 px-2.5 font-bold">Host & Path</th>
+                    {!selectedLog && <th className="py-2 px-2.5 font-bold">Route</th>}
+                    {!selectedLog && <th className="py-2 px-2.5 font-bold text-right">Time</th>}
+                    {!selectedLog && <th className="py-2 px-2.5 font-bold text-right">Size</th>}
+                    <th className="py-2 px-2.5 font-bold text-right">Copy</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
                   {filteredNetwork.map((entry) => {
                     const isSelected = selectedLog?.id === entry.id;
+                    const isCopied = copiedId === entry.id;
                     const statusColor = entry.blocked
                       ? 'text-red-500 font-bold'
                       : entry.status >= 400
@@ -254,13 +487,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     return (
                       <tr
                         key={entry.id}
-                        className={`cursor-pointer transition-colors ${
+                        className={`transition-colors ${
                           isSelected
                             ? 'bg-[var(--accent-dim)] text-[var(--ink)]'
                             : 'hover:bg-[var(--accent-dim)]/50'
                         }`}
                       >
-                        <td className="py-2 px-3 font-bold text-[var(--ink)]">
+                        <td className="py-2 px-2.5 font-bold text-[var(--ink)] whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => setSelectedLog(entry)}
@@ -269,10 +502,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             {entry.method}
                           </button>
                         </td>
-                        <td className={`py-2 px-3 tabular-nums ${statusColor}`}>
+                        <td className={`py-2 px-2.5 tabular-nums whitespace-nowrap ${statusColor}`}>
                           {entry.status} {entry.blocked ? 'Blocked' : ''}
                         </td>
-                        <td className="py-2 px-3 max-w-[260px] truncate text-[var(--ink)]">
+                        <td className={`py-2 px-2.5 truncate text-[var(--ink)] ${selectedLog ? 'max-w-[200px]' : 'max-w-[260px]'}`}>
                           <button
                             type="button"
                             onClick={() => setSelectedLog(entry)}
@@ -283,15 +516,45 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             {entry.path}
                           </button>
                         </td>
-                        <td className="py-2 px-3 text-[var(--ink-muted)] whitespace-nowrap">
-                          {entry.route}
-                          {entry.pluginTags && entry.pluginTags.length > 0 && ` · ${entry.pluginTags.join(', ')}`}
-                        </td>
-                        <td className="py-2 px-3 text-right tabular-nums text-[var(--ink-muted)]">
-                          {entry.durationMs}ms
-                        </td>
-                        <td className="py-2 px-3 text-right tabular-nums text-[var(--ink-muted)]">
-                          {entry.sizeBytes}B
+                        {!selectedLog && (
+                          <td className="py-2 px-2.5 text-[var(--ink-muted)] whitespace-nowrap">
+                            {entry.route}
+                            {entry.pluginTags && entry.pluginTags.length > 0 && ` · ${entry.pluginTags.join(', ')}`}
+                          </td>
+                        )}
+                        {!selectedLog && (
+                          <td className="py-2 px-2.5 text-right tabular-nums text-[var(--ink-muted)] whitespace-nowrap">
+                            {entry.durationMs}ms
+                          </td>
+                        )}
+                        {!selectedLog && (
+                          <td className="py-2 px-2.5 text-right tabular-nums text-[var(--ink-muted)] whitespace-nowrap">
+                            {entry.sizeBytes}B
+                          </td>
+                        )}
+                        <td className="py-2 px-2.5 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            aria-label={`Copy ${entry.method} ${entry.path} as cURL (bash)`}
+                            onClick={() => void handleCopyCurl(networkEntryToCurlBash(entry), entry.id)}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 border text-[10px] font-mono uppercase whitespace-nowrap transition-colors ${
+                              isCopied
+                                ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-500 font-bold'
+                                : 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink-muted)] hover:text-[var(--ink)] hover:border-[var(--accent)]'
+                            }`}
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="w-3 h-3" aria-hidden="true" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" aria-hidden="true" />
+                                <span>cURL</span>
+                              </>
+                            )}
+                          </button>
                         </td>
                       </tr>
                     );
@@ -302,22 +565,62 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </div>
 
           {selectedLog && (
-            <div className="lg:col-span-5 max-h-64 overflow-auto p-3 space-y-3 bg-[var(--surface-deep)] text-xs">
+            <div className="lg:col-span-5 max-h-72 overflow-auto p-3 space-y-3 bg-[var(--surface-deep)] text-xs">
               <div className="flex items-center justify-between gap-2">
-                <div className="font-mono font-bold text-[var(--ink)] truncate">
+                <div className="font-mono font-bold text-[var(--ink)] truncate" title={`${selectedLog.method} ${selectedLog.url}`}>
                   {selectedLog.method} {selectedLog.url}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedLog(null)}
-                  className="font-mono text-[11px] text-[var(--ink-muted)] hover:text-[var(--accent)] shrink-0"
-                >
-                  Close
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyCurl(selectedCurlPreview, `detail-${selectedLog.id}`)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 border font-mono text-[11px] uppercase whitespace-nowrap ${
+                      copiedId === `detail-${selectedLog.id}`
+                        ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-500 font-bold'
+                        : 'border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--ink)] font-bold hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]'
+                    }`}
+                  >
+                    {copiedId === `detail-${selectedLog.id}` ? (
+                      <>
+                        <Check className="w-3 h-3" aria-hidden="true" />
+                        <span>Copied cURL</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" aria-hidden="true" />
+                        <span>Copy cURL (bash)</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedLog(null)}
+                    className="font-mono text-[11px] text-[var(--ink-muted)] hover:text-[var(--accent)] shrink-0"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
               <div className="text-[var(--ink-muted)] font-mono text-[11px]">
                 Status: {selectedLog.status} {selectedLog.statusText} · Route: {selectedLog.route}
               </div>
+              <div>
+                <div className="font-mono text-[11px] font-bold text-[var(--ink)] mb-1">cURL (bash)</div>
+                <pre
+                  data-testid="network-curl-preview"
+                  className="p-2 bg-[var(--surface)] border border-[var(--border)] overflow-x-auto text-[11px] text-[var(--ink)] select-all whitespace-pre"
+                >
+                  {selectedCurlPreview}
+                </pre>
+              </div>
+              {selectedLog.requestBody && (
+                <div>
+                  <div className="font-mono text-[11px] font-bold text-[var(--ink)] mb-1">Request Body</div>
+                  <pre className="p-2 bg-[var(--surface)] border border-[var(--border)] overflow-x-auto text-[11px] text-[var(--ink-muted)] max-h-28">
+                    {selectedLog.requestBody}
+                  </pre>
+                </div>
+              )}
               <div>
                 <div className="font-mono text-[11px] font-bold text-[var(--ink)] mb-1">Request Headers</div>
                 <pre className="p-2 bg-[var(--surface)] border border-[var(--border)] overflow-x-auto text-[11px] text-[var(--ink-muted)]">
@@ -343,7 +646,304 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </div>
       )}
 
-      {/* SubTab 2: Live Cookie Manager */}
+      {/* SubTab 2: Live Request Interceptor */}
+      {subTab === 'interceptor' && (
+        <div className="divide-y divide-[var(--border)]">
+          {/* Interceptor Rule Controls */}
+          <form
+            onSubmit={handleSaveInterceptorFilter}
+            className="p-3 bg-[var(--surface-deep)] flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => void handleToggleInterceptor()}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 border font-mono text-[11px] font-bold uppercase whitespace-nowrap transition-colors ${
+                  interceptorConfig.enabled
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]'
+                    : 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)] hover:border-[var(--accent)]'
+                }`}
+              >
+                <PauseCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{interceptorConfig.enabled ? 'Disable Interceptor' : 'Enable Interceptor'}</span>
+              </button>
+
+              <div className="flex items-center gap-1.5">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+                <input
+                  type="text"
+                  aria-label="Interceptor URL filter pattern"
+                  value={urlPatternDraft}
+                  onChange={(e) => setUrlPatternDraft(e.target.value)}
+                  placeholder="Optional URL filter (e.g. /api/sandbox/*)"
+                  className="w-60 border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                />
+              </div>
+
+              <div className="flex items-center gap-1" role="group" aria-label="Intercepted HTTP methods">
+                {INTERCEPT_METHODS.map((m) => {
+                  const active = methodsDraft.includes(m);
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleDraftMethod(m)}
+                      className={`px-2 py-1 border font-mono text-[10px] uppercase transition-colors ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--ink)] font-bold'
+                          : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="submit"
+                className="px-3 py-1.5 border border-[var(--border-strong)] bg-[var(--surface-elevated)] hover:border-[var(--accent)] font-mono text-[11px] text-[var(--ink)] uppercase whitespace-nowrap"
+              >
+                Apply Filter
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={pendingIntercepts.length === 0}
+              onClick={() => void onForwardAllIntercepts()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-strong)] bg-[var(--surface)] hover:border-[var(--accent)] disabled:opacity-40 font-mono text-[11px] text-[var(--ink)] uppercase whitespace-nowrap"
+            >
+              <FastForward className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="tabular-nums">Forward All ({pendingIntercepts.length})</span>
+            </button>
+          </form>
+
+          {/* Paused Queue & Request Editor */}
+          {pendingIntercepts.length === 0 || !activeIntercept ? (
+            <div className="p-8 text-center font-mono text-xs text-[var(--ink-muted)] space-y-1.5">
+              <div className="font-bold text-[var(--ink)]">
+                {interceptorConfig.enabled
+                  ? 'Request Interceptor is armed — waiting for matching browser requests'
+                  : 'Request Interceptor is disabled by default (pass-through mode)'}
+              </div>
+              <div>
+                {interceptorConfig.enabled
+                  ? 'Trigger an action or navigate inside the Chromium viewport to pause, inspect, edit, mock, or drop outbound requests.'
+                  : 'Click "Enable Interceptor" above to pause matching browser requests before they reach the network.'}
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)]">
+              <div className="lg:col-span-4 max-h-80 overflow-auto divide-y divide-[var(--border)]">
+                {pendingIntercepts.map((item) => {
+                  const selected = item.requestId === activeIntercept.requestId;
+                  return (
+                    <button
+                      key={item.requestId}
+                      type="button"
+                      onClick={() => setSelectedInterceptId(item.requestId)}
+                      className={`w-full text-left p-3 font-mono text-[11px] transition-colors ${
+                        selected ? 'bg-[var(--accent-dim)]' : 'hover:bg-[var(--surface-deep)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="font-bold text-[var(--accent)]">{item.method}</span>
+                        <span className="text-[10px] text-[var(--ink-faint)] tabular-nums">
+                          {item.resourceType} · {new Date(item.timestamp).toLocaleTimeString()}
+                        </span>
+                      </div>
+                      <div className="text-[var(--ink)] truncate" title={item.url}>
+                        {item.url}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="lg:col-span-8 p-3 space-y-3 bg-[var(--surface-deep)] text-xs font-mono">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] text-[var(--ink-muted)]">
+                    Paused Request · {activeIntercept.resourceType} · Tab {activeIntercept.tabId}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyCurl(
+                          buildCurlBashCommand({
+                            method: editMethod,
+                            url: editUrl,
+                            headers: parseHeadersTextToMap(editHeadersText),
+                            body: editBody,
+                          }),
+                          `int-${activeIntercept.requestId}`,
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] text-[11px] uppercase"
+                    >
+                      {copiedId === `int-${activeIntercept.requestId}` ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-500" aria-hidden="true" />
+                          <span>Copied cURL</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" aria-hidden="true" />
+                          <span>Copy cURL (bash)</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setMockMode((v) => !v)}
+                      aria-pressed={mockMode}
+                      className={`px-2.5 py-1 border text-[11px] uppercase ${
+                        mockMode
+                          ? 'border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--ink)] font-bold'
+                          : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      {mockMode ? 'Mock Mode: On' : 'Mock Response'}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={resolvingId === activeIntercept.requestId}
+                      onClick={() => void handleResolveActive('drop')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 border border-red-500/40 bg-red-500/10 text-red-500 hover:bg-red-500/20 text-[11px] font-bold uppercase"
+                    >
+                      <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Drop</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={resolvingId === activeIntercept.requestId}
+                      onClick={() => void handleResolveActive(mockMode ? 'mock' : 'forward')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-[11px] font-bold uppercase"
+                    >
+                      <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{mockMode ? 'Send Mock Response' : 'Forward Request'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <div className="sm:col-span-3">
+                    <label
+                      htmlFor="int-method"
+                      className="block text-[10px] uppercase text-[var(--ink-muted)] mb-1"
+                    >
+                      Method
+                    </label>
+                    <select
+                      id="int-method"
+                      value={editMethod}
+                      onChange={(e) => setEditMethod(e.target.value)}
+                      className="w-full border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1.5 text-[11px] text-[var(--ink)] rounded-none"
+                    >
+                      {['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="sm:col-span-9">
+                    <label
+                      htmlFor="int-url"
+                      className="block text-[10px] uppercase text-[var(--ink-muted)] mb-1"
+                    >
+                      Target URL
+                    </label>
+                    <input
+                      id="int-url"
+                      type="text"
+                      value={editUrl}
+                      onChange={(e) => setEditUrl(e.target.value)}
+                      className="w-full border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+                </div>
+
+                {mockMode ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1 border-t border-[var(--border)]">
+                    <div className="sm:col-span-3">
+                      <label
+                        htmlFor="int-mock-status"
+                        className="block text-[10px] uppercase text-[var(--ink-muted)] mb-1"
+                      >
+                        Mock Status
+                      </label>
+                      <input
+                        id="int-mock-status"
+                        type="number"
+                        value={mockStatus}
+                        onChange={(e) => setMockStatus(e.target.value)}
+                        className="w-full border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] text-[var(--ink)] tabular-nums"
+                      />
+                    </div>
+                    <div className="sm:col-span-9">
+                      <label
+                        htmlFor="int-mock-body"
+                        className="block text-[10px] uppercase text-[var(--ink-muted)] mb-1"
+                      >
+                        Mock Response Body (JSON / Text)
+                      </label>
+                      <textarea
+                        id="int-mock-body"
+                        rows={3}
+                        value={mockBody}
+                        onChange={(e) => setMockBody(e.target.value)}
+                        className="w-full border border-[var(--border-strong)] bg-[var(--surface)] p-2 text-[11px] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <div>
+                      <label
+                        htmlFor="int-headers"
+                        className="block text-[10px] uppercase text-[var(--ink-muted)] mb-1"
+                      >
+                        Request Headers (Name: Value)
+                      </label>
+                      <textarea
+                        id="int-headers"
+                        rows={4}
+                        value={editHeadersText}
+                        onChange={(e) => setEditHeadersText(e.target.value)}
+                        className="w-full border border-[var(--border-strong)] bg-[var(--surface)] p-2 text-[11px] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="int-body"
+                        className="block text-[10px] uppercase text-[var(--ink-muted)] mb-1"
+                      >
+                        Request Body
+                      </label>
+                      <textarea
+                        id="int-body"
+                        rows={4}
+                        value={editBody}
+                        onChange={(e) => setEditBody(e.target.value)}
+                        placeholder="No request body"
+                        className="w-full border border-[var(--border-strong)] bg-[var(--surface)] p-2 text-[11px] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SubTab 3: Live Cookie Manager */}
       {subTab === 'cookies' && (
         <div className="p-3 space-y-3">
           <form onSubmit={handleCreateCookie} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-end">
@@ -454,7 +1054,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </div>
       )}
 
-      {/* SubTab 3: Console & Debug Logs */}
+      {/* SubTab 4: Console & Debug Logs */}
       {subTab === 'console' && (
         <div className="max-h-64 overflow-auto divide-y divide-[var(--border)] font-mono text-[11px]">
           {filteredConsole.length === 0 ? (

@@ -4,6 +4,7 @@ import type {
   ChromiumExtension,
   LoadTestSuite,
   PluginDefinition,
+  RequestInterceptorConfig,
   ScrapeConfig,
   ScriptMonitorConfig,
   WorkspaceSnapshot,
@@ -430,6 +431,14 @@ export function createDefaultLoadTestSuites(): LoadTestSuite[] {
   ];
 }
 
+export function createDefaultInterceptorConfig(): RequestInterceptorConfig {
+  return {
+    enabled: false,
+    urlPattern: '',
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  };
+}
+
 export function createInitialWorkspaceSnapshot(): WorkspaceSnapshot {
   const profiles = createDefaultProfiles();
   return {
@@ -444,5 +453,6 @@ export function createInitialWorkspaceSnapshot(): WorkspaceSnapshot {
     extensions: createDefaultExtensions(),
     loadTestSuites: createDefaultLoadTestSuites(),
     loadTestHistory: [],
+    interceptorConfig: createDefaultInterceptorConfig(),
   };
 }
