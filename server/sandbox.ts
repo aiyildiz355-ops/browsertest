@@ -1,4 +1,5 @@
 import type { Express, Request, Response } from 'express';
+import { parseAndValidateGraphQL } from '../src/shared/graphql';
 
 const BASE_SANDBOX_CSS = `
   * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -101,6 +102,88 @@ export function registerSandboxRoutes(app: Express): void {
       self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
       self.addEventListener('fetch', () => {});
     `);
+  });
+
+  // Built-in GraphQL QA Endpoint (validates syntax & returns realistic query/mutation responses)
+  const sandboxOrders: Array<{ id: string; sku: string; qty: number; note: string; createdAt: string }> = [
+    { id: 'ord-100', sku: 'PRB-01', qty: 1, note: 'Initial baseline', createdAt: new Date().toISOString() },
+  ];
+  const catalogItems = [
+    { id: 'pro-probe', name: 'Hardware Probe Kit', price: 149, sku: 'PRB-01', category: 'Hardware', inStock: true },
+    { id: 'proxy-node', name: 'Middleman Edge Relay', price: 89, sku: 'PRX-04', category: 'Network', inStock: true },
+    { id: 'vault-key', name: 'AES-256 Vault Module', price: 59, sku: 'VLT-09', category: 'Security', inStock: false },
+  ];
+
+  app.all('/api/sandbox/graphql', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    let queryText = '';
+    let operationName: string | null = null;
+    let variables: Record<string, unknown> | null = null;
+
+    if (req.method === 'GET') {
+      queryText = typeof req.query.query === 'string' ? req.query.query : '';
+      operationName = typeof req.query.operationName === 'string' ? req.query.operationName : null;
+      if (typeof req.query.variables === 'string' && req.query.variables.trim()) {
+        try {
+          variables = JSON.parse(req.query.variables) as Record<string, unknown>;
+        } catch {
+          res.status(400).json({ errors: [{ message: 'Invalid JSON in query parameter "variables"' }] });
+          return;
+        }
+      }
+    } else if (typeof req.body === 'string') {
+      queryText = req.body;
+    } else if (req.body && typeof req.body === 'object') {
+      const payload = Array.isArray(req.body) ? req.body[0] : req.body;
+      queryText = typeof payload?.query === 'string' ? payload.query : '';
+      operationName = typeof payload?.operationName === 'string' ? payload.operationName : null;
+      if (payload?.variables && typeof payload.variables === 'object') {
+        variables = payload.variables as Record<string, unknown>;
+      }
+    }
+
+    const validation = parseAndValidateGraphQL(queryText, variables, operationName);
+    if (!validation.valid) {
+      res.status(400).json({
+        data: null,
+        errors: validation.errors.map((message) => ({ message })),
+      });
+      return;
+    }
+
+    if (validation.operationType === 'mutation') {
+      const sku = typeof variables?.sku === 'string' ? variables.sku : 'PRB-01';
+      const qty = typeof variables?.qty === 'number' ? variables.qty : 1;
+      const note = typeof variables?.note === 'string' ? variables.note : 'QA GraphQL mutation';
+      const order = {
+        id: `ord-${100 + sandboxOrders.length}`,
+        sku,
+        qty,
+        note,
+        createdAt: new Date().toISOString(),
+      };
+      sandboxOrders.unshift(order);
+      if (sandboxOrders.length > 25) sandboxOrders.length = 25;
+      res.json({
+        data: {
+          createOrder: order,
+        },
+      });
+      return;
+    }
+
+    const categoryFilter = typeof variables?.category === 'string' ? variables.category : null;
+    const filteredCatalog = categoryFilter
+      ? catalogItems.filter((item) => item.category.toLowerCase() === categoryFilter.toLowerCase())
+      : catalogItems;
+
+    res.json({
+      data: {
+        ping: { ok: true, service: 'PrismQA Sandbox GraphQL', timestamp: new Date().toISOString() },
+        catalog: filteredCatalog,
+        recentOrders: sandboxOrders.slice(0, 5),
+      },
+    });
   });
 
   // Built-in Rate-Limited API Endpoint for Load Testing & Burst Replay Verification
@@ -401,6 +484,14 @@ export function registerSandboxRoutes(app: Express): void {
       </div>
       <div id="lab-script-status" class="mono" style="margin-top:10px;color:#fbbf24;"></div>
     </div>
+    <div class="card">
+      <h3 style="margin-top:0">GraphQL Operations</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button class="btn" data-testid="lab-gql-query-btn" onclick="runGraphQLQuery()">Run GraphQL Query</button>
+        <button class="btn btn-secondary" data-testid="lab-gql-mutation-btn" onclick="runGraphQLMutation()">Run GraphQL Mutation</button>
+      </div>
+      <div id="lab-gql-status" class="mono" style="margin-top:10px;color:#c084fc;"></div>
+    </div>
   </div>
 </div>
 <script>
@@ -514,6 +605,38 @@ export function registerSandboxRoutes(app: Express): void {
     } catch (e) {
       document.getElementById('lab-script-status').textContent = 'Blocked: ' + e.message;
     }
+  }
+
+  async function runGraphQLQuery() {
+    const query = 'query InspectCatalog($category: String) { catalog(category: $category) { id name sku price inStock } ping { ok timestamp } }';
+    const res = await fetch('/api/sandbox/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        operationName: 'InspectCatalog',
+        query,
+        variables: { category: 'Hardware' },
+      }),
+    });
+    const payload = await res.json();
+    document.getElementById('lab-gql-status').textContent =
+      'Query InspectCatalog -> ' + (payload.data?.catalog?.length || 0) + ' catalog item(s)';
+  }
+
+  async function runGraphQLMutation() {
+    const mutation = 'mutation CreateQAOrder($sku: String!, $qty: Int, $note: String) { createOrder(sku: $sku, qty: $qty, note: $note) { id sku qty note createdAt } }';
+    const res = await fetch('/api/sandbox/graphql', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        operationName: 'CreateQAOrder',
+        query: mutation,
+        variables: { sku: 'PRX-04', qty: 2, note: 'PrismQA GraphQL Inspector test' },
+      }),
+    });
+    const payload = await res.json();
+    document.getElementById('lab-gql-status').textContent =
+      'Mutation CreateQAOrder -> order ' + (payload.data?.createOrder?.id || 'error');
   }
 </script>
 </body></html>`);

@@ -22,6 +22,7 @@ import {
   createInitialWorkspaceSnapshot,
 } from './src/shared/defaults';
 import { resolveDataDir } from './src/shared/electronConfig';
+import { buildHarArchive } from './src/shared/har';
 import {
   parseAutomationScript,
   shouldScrapeUrl,
@@ -1102,6 +1103,27 @@ export async function startWorkbenchServer(
   });
 
   // Export & Import
+  app.get('/api/export/har', async (req, res) => {
+    try {
+      const includeSessions = req.query.sessions !== '0';
+      const snap = getActiveSnapshot();
+      const liveCookies = await chromium.getCookies().catch(() => []);
+      const har = buildHarArchive({
+        networkLogs: networkBuffer,
+        activeProfile: getActiveProfile(),
+        profiles: snap.profiles,
+        liveCookies,
+        currentUrl: chromium.getStatus().currentUrl,
+        includeSavedSessions: includeSessions,
+      });
+      res.setHeader('Content-Type', 'application/har+json; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="prismqa-session.har"');
+      res.send(JSON.stringify(har, null, 2));
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'HAR export failed' });
+    }
+  });
+
   app.post('/api/export', (req, res) => {
     try {
       const passphrase = typeof req.body?.passphrase === 'string' ? req.body.passphrase : undefined;

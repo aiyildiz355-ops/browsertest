@@ -4,6 +4,7 @@ import { AutomationPanel } from './components/AutomationPanel';
 import { BrowserViewport } from './components/BrowserViewport';
 import { ExportImportPanel } from './components/ExportImportPanel';
 import { ExtensionsPanel } from './components/ExtensionsPanel';
+import { GraphQLInspectorPanel } from './components/GraphQLInspectorPanel';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LoadTestPanel } from './components/LoadTestPanel';
 import { PluginsPanel } from './components/PluginsPanel';
@@ -23,6 +24,8 @@ import {
   createDefaultScriptMonitorConfig,
   createInitialWorkspaceSnapshot,
 } from './shared/defaults';
+import { extractGraphQLTraffic } from './shared/graphql';
+import { buildHarArchive } from './shared/har';
 import type {
   AutomationSuite,
   BrowserProfile,
@@ -308,6 +311,30 @@ export default function App() {
   const loadTestSuites = workspace.loadTestSuites || createDefaultLoadTestSuites();
   const loadTestHistory = workspace.loadTestHistory || [];
   const interceptorConfig = workspace.interceptorConfig || createDefaultInterceptorConfig();
+  const graphqlOperations = useMemo(() => extractGraphQLTraffic(networkLogs), [networkLogs]);
+
+  const handleDownloadHar = useCallback(
+    (includeSavedSessions = true) => {
+      const archive = buildHarArchive({
+        networkLogs,
+        activeProfile,
+        profiles: workspace.profiles,
+        liveCookies: cookies,
+        currentUrl: browserStatus.currentUrl,
+        includeSavedSessions,
+      });
+      const json = JSON.stringify(archive, null, 2);
+      const blob = new Blob([json], { type: 'application/har+json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `prismqa-session-${new Date().toISOString().replace(/[:.]/g, '-')}.har`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exported HAR 1.2 archive (${archive.log.entries.length} HTTP entries).`);
+    },
+    [networkLogs, activeProfile, workspace.profiles, cookies, browserStatus.currentUrl, showToast],
+  );
 
   const handleToggleVideoRecording = async () => {
     if (isVideoRecording) {
@@ -623,6 +650,7 @@ export default function App() {
             )
           }
           networkCount={networkLogs.length}
+          graphqlCount={graphqlOperations.length}
           scrapeCount={scrapedNetwork.length + storageChanges.length + messagingRecords.length}
           scriptEventsCount={scriptEvents.length}
           extensionsCount={extensions.filter((e) => e.enabled).length}
@@ -673,6 +701,7 @@ export default function App() {
 
               <InspectorPanel
                 networkLogs={networkLogs}
+                graphqlOperations={graphqlOperations}
                 consoleLogs={consoleLogs}
                 cookies={cookies}
                 proxyPort={proxyPort}
@@ -719,6 +748,11 @@ export default function App() {
                   setPendingIntercepts(res.pendingIntercepts || []);
                   showToast(`Forwarded ${res.forwarded} paused request(s).`);
                 }}
+                onExportHar={() => handleDownloadHar(true)}
+                onOpenSandboxLab={() => {
+                  setActiveTab('browser');
+                  void handleNavigate('/sandbox/lab');
+                }}
                 onNotify={showToast}
                 onRefreshCookies={() => void refreshCookies()}
                 onAddCookie={async (cookie) => {
@@ -753,6 +787,23 @@ export default function App() {
                 }}
               />
             </div>
+          )}
+
+          {activeTab === 'graphql' && (
+            <GraphQLInspectorPanel
+              operations={graphqlOperations}
+              onNotify={showToast}
+              onOpenSandboxLab={() => {
+                setActiveTab('browser');
+                void handleNavigate('/sandbox/lab');
+              }}
+              onClearNetwork={() => {
+                void apiJson('/api/logs/clear', {
+                  method: 'POST',
+                  body: JSON.stringify({ target: 'network' }),
+                }).then(() => setNetworkLogs([]));
+              }}
+            />
           )}
 
           {activeTab === 'scraper' && (
@@ -1039,12 +1090,15 @@ export default function App() {
 
           {activeTab === 'export' && (
             <ExportImportPanel
+              networkLogCount={networkLogs.length}
+              savedSessionCount={workspace.profiles.filter((p) => Boolean(p.savedSession)).length}
               onExport={(passphrase) =>
                 apiJson<ExportBundle>('/api/export', {
                   method: 'POST',
                   body: JSON.stringify({ passphrase }),
                 })
               }
+              onDownloadHar={(includeSessions) => handleDownloadHar(includeSessions)}
               onImport={async (bundle, passphrase) => {
                 const res = await apiJson<{ workspace: WorkspaceSnapshot }>('/api/import', {
                   method: 'POST',

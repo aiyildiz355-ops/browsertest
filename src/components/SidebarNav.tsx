@@ -17,6 +17,7 @@ import {
   FileCode2,
   Blocks,
   Activity,
+  Braces,
 } from 'lucide-react';
 import type { WorkbenchTab } from './TopBar';
 import type { BrowserProfile, VaultStateSummary } from '../shared/types';
@@ -33,6 +34,7 @@ interface SidebarNavProps {
   onToggleDarkMode: () => void;
   onToggleOfflineMode: () => void;
   networkCount: number;
+  graphqlCount: number;
   scrapeCount: number;
   scriptEventsCount: number;
   extensionsCount: number;
@@ -42,6 +44,7 @@ interface SidebarNavProps {
 
 const NAV_ITEMS: Array<{ id: WorkbenchTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'browser', label: 'Browser & Proxy', icon: Globe },
+  { id: 'graphql', label: 'GraphQL Inspector', icon: Braces },
   { id: 'scraper', label: 'Data & Storage Scraper', icon: Database },
   { id: 'scripts', label: 'Script Build Guard', icon: FileCode2 },
   { id: 'extensions', label: 'Chromium Extensions', icon: Blocks },
@@ -66,6 +69,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   onToggleDarkMode,
   onToggleOfflineMode,
   networkCount,
+  graphqlCount,
   scrapeCount,
   scriptEventsCount,
   extensionsCount,
@@ -120,6 +124,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               const active = activeTab === item.id;
               let countText: string | null = null;
               if (item.id === 'browser' && networkCount > 0) countText = String(networkCount);
+              else if (item.id === 'graphql' && graphqlCount > 0) countText = String(graphqlCount);
               else if (item.id === 'scraper' && scrapeCount > 0) countText = String(scrapeCount);
               else if (item.id === 'scripts' && scriptEventsCount > 0) countText = String(scriptEventsCount);
               else if (item.id === 'extensions' && extensionsCount > 0) countText = String(extensionsCount);

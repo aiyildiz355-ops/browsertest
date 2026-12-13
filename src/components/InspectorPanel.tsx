@@ -14,8 +14,11 @@ import {
   XCircle,
   FastForward,
   SlidersHorizontal,
+  Braces,
+  Download,
 } from 'lucide-react';
 import { buildCurlBashCommand, networkEntryToCurlBash } from '../shared/curl';
+import type { ParsedGraphQLTrafficItem } from '../shared/graphql';
 import { formatHeadersMapToText, parseHeadersTextToMap } from '../shared/interceptor';
 import type {
   ConsoleLogEntry,
@@ -25,9 +28,11 @@ import type {
   NetworkLogEntry,
   RequestInterceptorConfig,
 } from '../shared/types';
+import { GraphQLInspectorPanel } from './GraphQLInspectorPanel';
 
 interface InspectorPanelProps {
   networkLogs: NetworkLogEntry[];
+  graphqlOperations: ParsedGraphQLTrafficItem[];
   consoleLogs: ConsoleLogEntry[];
   cookies: CookieItem[];
   proxyPort: number;
@@ -37,6 +42,8 @@ interface InspectorPanelProps {
   onUpdateInterceptorConfig: (cfg: RequestInterceptorConfig) => Promise<void>;
   onResolveIntercept: (requestId: string, resolution: InterceptorResolution) => Promise<void>;
   onForwardAllIntercepts: () => Promise<void>;
+  onExportHar: () => void;
+  onOpenSandboxLab?: () => void;
   onNotify: (msg: string) => void;
   onRefreshCookies: () => void;
   onAddCookie: (cookie: CookieItem) => Promise<void>;
@@ -74,6 +81,7 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   networkLogs,
+  graphqlOperations,
   consoleLogs,
   cookies,
   proxyPort,
@@ -83,6 +91,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onUpdateInterceptorConfig,
   onResolveIntercept,
   onForwardAllIntercepts,
+  onExportHar,
+  onOpenSandboxLab,
   onNotify,
   onRefreshCookies,
   onAddCookie,
@@ -90,7 +100,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onClearCookies,
   onClearLogs,
 }) => {
-  const [subTab, setSubTab] = useState<'network' | 'interceptor' | 'cookies' | 'console'>('network');
+  const [subTab, setSubTab] = useState<'network' | 'interceptor' | 'graphql' | 'cookies' | 'console'>('network');
   const [search, setSearch] = useState('');
   const [methodFilter, setMethodFilter] = useState<string>('ALL');
   const [selectedLog, setSelectedLog] = useState<NetworkLogEntry | null>(null);
@@ -290,6 +300,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setSubTab('graphql')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-[11px] font-mono uppercase whitespace-nowrap border-t-2 transition-colors ${
+              subTab === 'graphql'
+                ? 'bg-[var(--surface)] text-[var(--ink)] font-bold border-t-[var(--accent)] border-x border-x-[var(--border-strong)]'
+                : 'border-t-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <Braces className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="tabular-nums">GraphQL ({graphqlOperations.length})</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setSubTab('cookies');
               onRefreshCookies();
@@ -339,7 +361,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             Middleman :{proxyPort} · {upstreamLabel}
           </span>
 
-          {subTab !== 'interceptor' && (
+          {subTab !== 'interceptor' && subTab !== 'graphql' && (
             <div className="relative">
               <Search className="w-3 h-3 text-[var(--ink-faint)] absolute left-2 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
@@ -368,6 +390,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <option value="DELETE">DELETE</option>
                 <option value="CONNECT">CONNECT</option>
               </select>
+              <button
+                type="button"
+                onClick={onExportHar}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--ink)] hover:border-[var(--accent)] whitespace-nowrap"
+              >
+                <Download className="w-3 h-3" aria-hidden="true" />
+                <span>Export HAR</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -943,7 +973,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </div>
       )}
 
-      {/* SubTab 3: Live Cookie Manager */}
+      {/* SubTab 3: GraphQL Operations */}
+      {subTab === 'graphql' && (
+        <GraphQLInspectorPanel
+          compact
+          operations={graphqlOperations}
+          onNotify={onNotify}
+          onOpenSandboxLab={onOpenSandboxLab}
+        />
+      )}
+
+      {/* SubTab 4: Live Cookie Manager */}
       {subTab === 'cookies' && (
         <div className="p-3 space-y-3">
           <form onSubmit={handleCreateCookie} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-end">
