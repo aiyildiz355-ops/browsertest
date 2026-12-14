@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Lock, Video, Square } from 'lucide-react';
+import { ApiFuzzerPanel } from './components/ApiFuzzerPanel';
 import { AutomationPanel } from './components/AutomationPanel';
 import { BrowserViewport } from './components/BrowserViewport';
 import { ExportImportPanel } from './components/ExportImportPanel';
 import { ExtensionsPanel } from './components/ExtensionsPanel';
 import { GraphQLInspectorPanel } from './components/GraphQLInspectorPanel';
+import { HarDiffPanel } from './components/HarDiffPanel';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LoadTestPanel } from './components/LoadTestPanel';
+import { MockRulesPanel } from './components/MockRulesPanel';
 import { OAuthVaultPanel } from './components/OAuthVaultPanel';
 import { PluginsPanel } from './components/PluginsPanel';
 import { PrivacyPanel, type TlsProbeResult } from './components/PrivacyPanel';
@@ -14,6 +17,7 @@ import { ProfilesVaultPanel } from './components/ProfilesVaultPanel';
 import { RecordingsPanel } from './components/RecordingsPanel';
 import { ScraperPanel } from './components/ScraperPanel';
 import { ScriptGuardPanel } from './components/ScriptGuardPanel';
+import { SecurityScanPanel } from './components/SecurityScanPanel';
 import { SidebarNav } from './components/SidebarNav';
 import { TopBar, type WorkbenchTab } from './components/TopBar';
 import { WebSocketInspectorPanel } from './components/WebSocketInspectorPanel';
@@ -22,6 +26,7 @@ import {
   createDefaultExtensions,
   createDefaultInterceptorConfig,
   createDefaultLoadTestSuites,
+  createDefaultMockRules,
   createDefaultOAuthTokens,
   createDefaultScrapeConfig,
   createDefaultScriptMonitorConfig,
@@ -32,6 +37,7 @@ import {
 import { extractGraphQLTraffic } from './shared/graphql';
 import { buildHarArchive } from './shared/har';
 import { buildMultiRequestShellScript, buildPostmanCollection } from './shared/requestExport';
+import { runSecurityVulnerabilityScan } from './shared/securityScan';
 import type {
   AutomationSuite,
   BrowserProfile,
@@ -39,6 +45,8 @@ import type {
   ConsoleLogEntry,
   CookieItem,
   ExportBundle,
+  FuzzRunConfig,
+  FuzzRunSummary,
   InterceptedRequest,
   InterceptorResolution,
   LoadTestConfig,
@@ -46,6 +54,7 @@ import type {
   LoadTestSuite,
   MacroStep,
   MessagingRecord,
+  MockRule,
   NetworkLogEntry,
   OAuthTokenEntry,
   PluginDefinition,
@@ -92,6 +101,7 @@ function normalizeWorkspace(ws: WorkspaceSnapshot): WorkspaceSnapshot {
     loadTestHistory: ws.loadTestHistory || [],
     interceptorConfig: ws.interceptorConfig || createDefaultInterceptorConfig(),
     oauthTokens: ws.oauthTokens || createDefaultOAuthTokens(),
+    mockRules: Array.isArray(ws.mockRules) ? ws.mockRules : createDefaultMockRules(),
   };
 }
 
@@ -134,6 +144,7 @@ export default function App() {
   const [wsFrames, setWsFrames] = useState<WebSocketFrameEntry[]>([]);
   const [wsConnections, setWsConnections] = useState<WebSocketConnectionInfo[]>([]);
   const [activeLoadTest, setActiveLoadTest] = useState<LoadTestRunSummary | null>(null);
+  const [activeFuzzRun, setActiveFuzzRun] = useState<FuzzRunSummary | null>(null);
   const [pendingIntercepts, setPendingIntercepts] = useState<InterceptedRequest[]>([]);
   const [cookies, setCookies] = useState<CookieItem[]>([]);
   const [recordedSteps, setRecordedSteps] = useState<MacroStep[]>([]);
@@ -202,6 +213,7 @@ export default function App() {
       if (data.wsFrames) setWsFrames(data.wsFrames);
       if (data.wsConnections) setWsConnections(data.wsConnections);
       if (data.activeLoadTest !== undefined) setActiveLoadTest(data.activeLoadTest);
+      if (data.activeFuzzRun !== undefined) setActiveFuzzRun(data.activeFuzzRun);
       if (data.pendingIntercepts) setPendingIntercepts(data.pendingIntercepts);
       void refreshCookies();
     },
@@ -256,6 +268,9 @@ export default function App() {
     onLoadTestProgress: (summary) => {
       setActiveLoadTest(summary);
     },
+    onFuzzProgress: (summary) => {
+      setActiveFuzzRun(summary);
+    },
     onInterceptsChanged: (items) => {
       setPendingIntercepts(items);
     },
@@ -289,6 +304,7 @@ export default function App() {
       wsFrames?: WebSocketFrameEntry[];
       wsConnections?: WebSocketConnectionInfo[];
       activeLoadTest?: LoadTestRunSummary | null;
+      activeFuzzRun?: FuzzRunSummary | null;
       pendingIntercepts?: InterceptedRequest[];
     }>('/api/state')
       .then((data) => {
@@ -309,6 +325,7 @@ export default function App() {
         if (data.wsFrames) setWsFrames(data.wsFrames);
         if (data.wsConnections) setWsConnections(data.wsConnections);
         if (data.activeLoadTest !== undefined) setActiveLoadTest(data.activeLoadTest);
+        if (data.activeFuzzRun !== undefined) setActiveFuzzRun(data.activeFuzzRun);
         if (data.pendingIntercepts) setPendingIntercepts(data.pendingIntercepts);
       })
       .catch(async () => {
@@ -346,7 +363,12 @@ export default function App() {
   const loadTestHistory = workspace.loadTestHistory || [];
   const interceptorConfig = workspace.interceptorConfig || createDefaultInterceptorConfig();
   const oauthTokens = workspace.oauthTokens || createDefaultOAuthTokens();
+  const mockRules = workspace.mockRules || createDefaultMockRules();
   const graphqlOperations = useMemo(() => extractGraphQLTraffic(networkLogs), [networkLogs]);
+  const securityFindingsCount = useMemo(
+    () => runSecurityVulnerabilityScan({ networkLogs, cookies, oauthTokens }).summary.totalFindings,
+    [networkLogs, cookies, oauthTokens],
+  );
 
   const triggerClientDownload = useCallback((content: string, filename: string, mimeType: string) => {
     const blob = new Blob([content], { type: mimeType });
@@ -756,9 +778,12 @@ export default function App() {
             )
           }
           networkCount={networkLogs.length}
+          mockRulesCount={mockRules.filter((r) => r.enabled).length}
           graphqlCount={graphqlOperations.length}
           wsFramesCount={wsFrames.length}
           oauthTokensCount={oauthTokens.length}
+          securityFindingsCount={securityFindingsCount}
+          fuzzAnomaliesCount={activeFuzzRun?.anomalies || 0}
           scrapeCount={scrapedNetwork.length + storageChanges.length + messagingRecords.length}
           scriptEventsCount={scriptEvents.length}
           extensionsCount={extensions.filter((e) => e.enabled).length}
@@ -901,6 +926,83 @@ export default function App() {
                 }}
               />
             </div>
+          )}
+
+          {activeTab === 'security' && (
+            <SecurityScanPanel
+              networkLogs={networkLogs}
+              cookies={cookies}
+              oauthTokens={oauthTokens}
+              onProbeSandbox={async () => {
+                await handleNavigate('/sandbox/privacy-probe');
+                await new Promise((r) => setTimeout(r, 350));
+                await handleNavigate('/sandbox/shop');
+                await new Promise((r) => setTimeout(r, 350));
+                await refreshCookies();
+              }}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeTab === 'fuzzer' && (
+            <ApiFuzzerPanel
+              activeRun={activeFuzzRun}
+              networkLogs={networkLogs}
+              onStartRun={async (cfg: FuzzRunConfig) => {
+                const res = await apiJson<{ run: FuzzRunSummary }>('/api/fuzz/start', {
+                  method: 'POST',
+                  body: JSON.stringify(cfg),
+                });
+                setActiveFuzzRun(res.run);
+              }}
+              onStopRun={async () => {
+                const res = await apiJson<{ run: FuzzRunSummary | null }>('/api/fuzz/stop', {
+                  method: 'POST',
+                });
+                if (res.run) setActiveFuzzRun(res.run);
+              }}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeTab === 'mockrules' && (
+            <MockRulesPanel
+              rules={mockRules}
+              onSaveRule={async (rule: Partial<MockRule>) => {
+                const res = await apiJson<{ workspace: WorkspaceSnapshot }>('/api/mock-rules', {
+                  method: 'POST',
+                  body: JSON.stringify(rule),
+                });
+                const norm = normalizeWorkspace(res.workspace);
+                setWorkspace(norm);
+                syncOfflineMirror(norm);
+              }}
+              onDeleteRule={async (id: string) => {
+                const res = await apiJson<{ workspace: WorkspaceSnapshot }>(
+                  `/api/mock-rules/${encodeURIComponent(id)}`,
+                  { method: 'DELETE' },
+                );
+                const norm = normalizeWorkspace(res.workspace);
+                setWorkspace(norm);
+                syncOfflineMirror(norm);
+              }}
+              onTestInBrowser={(url: string) => {
+                setActiveTab('browser');
+                void handleNavigate(url);
+              }}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeTab === 'hardiff' && (
+            <HarDiffPanel
+              networkLogs={networkLogs}
+              activeProfile={activeProfile}
+              profiles={workspace.profiles}
+              cookies={cookies}
+              currentUrl={browserStatus.currentUrl}
+              onNotify={showToast}
+            />
           )}
 
           {activeTab === 'graphql' && (

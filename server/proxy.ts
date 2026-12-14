@@ -2,11 +2,19 @@ import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import {
+  clampMockDelayMs,
+  clampMockStatusCode,
+  getStatusTextForCode,
+  matchMockRule,
+  normalizeMockResponseHeaders,
+} from '../src/shared/mockRules';
 import { injectOAuthTokenHeader, redactAuthorizationHeaders } from '../src/shared/oauth';
 import { applyPluginNetworkRules, buildProfileExtraHeaders, validateUpstreamProxy } from '../src/shared/rules';
 import { buildNodeTlsOptions } from '../src/shared/tls';
 import type {
   BrowserProfile,
+  MockRule,
   NetworkLogEntry,
   OAuthTokenEntry,
   PluginDefinition,
@@ -30,16 +38,19 @@ export class MiddlemanProxyServer extends EventEmitter {
   private getProfile: () => BrowserProfile;
   private getPlugins: () => PluginDefinition[];
   private getOAuthTokens: () => OAuthTokenEntry[];
+  private getMockRules: () => MockRule[];
 
   constructor(
     getProfile: () => BrowserProfile,
     getPlugins: () => PluginDefinition[],
     getOAuthTokens: () => OAuthTokenEntry[] = () => [],
+    getMockRules: () => MockRule[] = () => [],
   ) {
     super();
     this.getProfile = getProfile;
     this.getPlugins = getPlugins;
     this.getOAuthTokens = getOAuthTokens;
+    this.getMockRules = getMockRules;
   }
 
   public async start(): Promise<number> {
@@ -164,6 +175,56 @@ export class MiddlemanProxyServer extends EventEmitter {
 
     clientReq.on('end', () => {
       const reqBody = Buffer.concat(reqBodyChunks);
+
+      // Evaluate enabled Mock Rules before forwarding upstream
+      const matchedMock = matchMockRule(
+        parsedUrl.toString(),
+        clientReq.method || 'GET',
+        this.getMockRules(),
+      );
+      if (matchedMock) {
+        const delayMs = clampMockDelayMs(matchedMock.delayMs);
+        const fulfillMock = () => {
+          if (clientRes.writableEnded) return;
+          const statusCode = clampMockStatusCode(matchedMock.statusCode);
+          const mockHeaders = normalizeMockResponseHeaders(matchedMock.responseHeaders);
+          if (ruleOutcome.tags.length > 0) {
+            mockHeaders['x-prism-tags'] = ruleOutcome.tags.join(', ');
+          }
+          const bodyStr = matchedMock.responseBody ?? '';
+          const bodyBytes = Buffer.byteLength(bodyStr, 'utf8');
+          clientRes.writeHead(statusCode, mockHeaders);
+          clientRes.end(bodyStr);
+
+          this.emit('traffic', {
+            id,
+            timestamp: new Date().toISOString(),
+            method: clientReq.method || 'GET',
+            url: parsedUrl.toString(),
+            host: parsedUrl.host,
+            path: parsedUrl.pathname + parsedUrl.search,
+            status: statusCode,
+            statusText: getStatusTextForCode(statusCode),
+            type: 'http',
+            source: 'proxy',
+            route: `Mock Rule · ${matchedMock.name}`,
+            durationMs: Date.now() - startMs,
+            sizeBytes: bodyBytes,
+            requestHeaders: redactAuthorizationHeaders(ruleOutcome.headers),
+            responseHeaders: mockHeaders,
+            requestBody: reqBody.length > 0 ? reqBody.toString('utf8').slice(0, 2000) : undefined,
+            responseBodySnippet: bodyStr.slice(0, 4000),
+            pluginTags: [...ruleOutcome.tags, `Mock:${matchedMock.name}`],
+          } satisfies NetworkLogEntry);
+        };
+        if (delayMs > 0) {
+          setTimeout(fulfillMock, delayMs);
+        } else {
+          fulfillMock();
+        }
+        return;
+      }
+
       const upstream = profile.upstreamProxy;
       const useUpstream = upstream.enabled && validateUpstreamProxy(upstream).valid;
 

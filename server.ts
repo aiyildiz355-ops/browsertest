@@ -6,6 +6,7 @@ import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { ChromiumEngine } from './server/chromium';
 import { ExtensionStore } from './server/extensions';
+import { ApiFuzzRunner } from './server/fuzzer';
 import { generateAutomatedTestSuite } from './server/gemini';
 import { LoadTestRunner } from './server/loadTester';
 import { MiddlemanProxyServer, testUpstreamProxyConnectivity } from './server/proxy';
@@ -18,6 +19,7 @@ import {
   createDefaultExtensions,
   createDefaultInterceptorConfig,
   createDefaultLoadTestSuites,
+  createDefaultMockRules,
   createDefaultOAuthTokens,
   createDefaultScrapeConfig,
   createDefaultScriptMonitorConfig,
@@ -27,6 +29,7 @@ import {
 } from './src/shared/defaults';
 import { resolveDataDir } from './src/shared/electronConfig';
 import { buildHarArchive } from './src/shared/har';
+import { clampMockDelayMs, clampMockStatusCode, validateMockRulePattern } from './src/shared/mockRules';
 import {
   parseAutomationScript,
   shouldScrapeUrl,
@@ -41,6 +44,8 @@ import type {
   ConsoleLogEntry,
   CookieItem,
   ExportBundle,
+  FuzzRunConfig,
+  FuzzRunSummary,
   InterceptedRequest,
   InterceptorResolution,
   LoadTestConfig,
@@ -48,6 +53,7 @@ import type {
   LoadTestSuite,
   MacroStep,
   MessagingRecord,
+  MockRule,
   NetworkLogEntry,
   OAuthTokenEntry,
   PluginDefinition,
@@ -97,6 +103,7 @@ function ensureSnapshotDefaults(ws: WorkspaceSnapshot): WorkspaceSnapshot {
     loadTestHistory: ws.loadTestHistory || [],
     interceptorConfig: ws.interceptorConfig || createDefaultInterceptorConfig(),
     oauthTokens: ws.oauthTokens || createDefaultOAuthTokens(),
+    mockRules: Array.isArray(ws.mockRules) ? ws.mockRules : createDefaultMockRules(),
   };
 }
 
@@ -148,13 +155,15 @@ export async function startWorkbenchServer(
     getActiveSnapshot().interceptorConfig || createDefaultInterceptorConfig();
   const getOAuthTokens = (): OAuthTokenEntry[] =>
     getActiveSnapshot().oauthTokens || createDefaultOAuthTokens();
+  const getMockRules = (): MockRule[] =>
+    getActiveSnapshot().mockRules || createDefaultMockRules();
   const getExtensions = (): ChromiumExtension[] => getActiveSnapshot().extensions || createDefaultExtensions();
 
   const scrapeLogger = new ScrapeLogger(path.join(dataDir, 'scrapes'));
   const extensionStore = new ExtensionStore(path.join(dataDir, 'extensions'));
   extensionStore.syncAll(getExtensions());
 
-  const proxyServer = new MiddlemanProxyServer(getActiveProfile, getPlugins, getOAuthTokens);
+  const proxyServer = new MiddlemanProxyServer(getActiveProfile, getPlugins, getOAuthTokens, getMockRules);
   const proxyPort = await proxyServer.start();
 
   const chromium = new ChromiumEngine({
@@ -167,6 +176,7 @@ export async function startWorkbenchServer(
     initialScriptMonitorConfig: getScriptConfig(),
     initialInterceptorConfig: getInterceptorConfig(),
     initialOAuthTokens: getOAuthTokens(),
+    initialMockRules: getMockRules(),
     initialExtensions: getExtensions(),
   });
 
@@ -261,6 +271,15 @@ export async function startWorkbenchServer(
 
   const recorder = new SessionVideoRecorder(path.join(dataDir, 'recordings'));
   const loadTester = new LoadTestRunner(localOrigin);
+  const fuzzRunner = new ApiFuzzRunner(localOrigin);
+
+  fuzzRunner.on('progress', (summary: FuzzRunSummary) => {
+    broadcastWs({ type: 'fuzz-progress', payload: summary });
+  });
+
+  fuzzRunner.on('finished', (summary: FuzzRunSummary) => {
+    broadcastWs({ type: 'fuzz-progress', payload: summary });
+  });
 
   loadTester.on('progress', (summary: LoadTestRunSummary) => {
     broadcastWs({ type: 'load-test-progress', payload: summary });
@@ -382,6 +401,7 @@ export async function startWorkbenchServer(
           wsFrames: wsFramesBuffer.slice(0, 150),
           wsConnections: Array.from(wsConnectionsMap.values()),
           activeLoadTest: loadTester.getLatestSummary(),
+          activeFuzzRun: fuzzRunner.getLatestSummary(),
           pendingIntercepts: chromium.getPendingIntercepts(),
         },
       }),
@@ -434,6 +454,7 @@ export async function startWorkbenchServer(
       wsFrames: wsFramesBuffer.slice(0, 150),
       wsConnections: Array.from(wsConnectionsMap.values()),
       activeLoadTest: loadTester.getLatestSummary(),
+      activeFuzzRun: fuzzRunner.getLatestSummary(),
       pendingIntercepts: chromium.getPendingIntercepts(),
     });
   });
@@ -795,6 +816,80 @@ export async function startWorkbenchServer(
     }
   });
 
+  // Mock Rules Editor Routes (Proxy + CDP Response Overrides)
+  app.post('/api/mock-rules', async (req, res) => {
+    try {
+      const body = (req.body || {}) as Partial<MockRule>;
+      if (!body.name?.trim()) {
+        res.status(400).json({ error: 'Mock rule name is required' });
+        return;
+      }
+      const matchType = body.matchType === 'wildcard' || body.matchType === 'regex' ? body.matchType : 'contains';
+      const patternCheck = validateMockRulePattern(matchType, body.urlPattern || '');
+      if (!patternCheck.valid) {
+        res.status(400).json({ error: patternCheck.error || 'Invalid URL pattern' });
+        return;
+      }
+
+      const rawMethod = String(body.method || 'ALL').toUpperCase();
+      const validMethods = new Set(['ALL', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+      const method = (validMethods.has(rawMethod) ? rawMethod : 'ALL') as MockRule['method'];
+
+      const sanitizedHeaders: Record<string, string> = {};
+      if (body.responseHeaders && typeof body.responseHeaders === 'object') {
+        for (const [k, v] of Object.entries(body.responseHeaders)) {
+          if (k.trim()) sanitizedHeaders[k.trim()] = String(v ?? '');
+        }
+      }
+
+      const rule: MockRule = {
+        id: body.id && body.id.trim() ? body.id.trim() : `mock-${Date.now()}`,
+        name: body.name.trim(),
+        enabled: body.enabled !== false,
+        method,
+        matchType,
+        urlPattern: (body.urlPattern || '').trim(),
+        statusCode: clampMockStatusCode(body.statusCode),
+        responseHeaders: sanitizedHeaders,
+        responseBody: typeof body.responseBody === 'string' ? body.responseBody : '',
+        delayMs: clampMockDelayMs(body.delayMs),
+        updatedAt: new Date().toISOString(),
+      };
+
+      const nextWorkspace = vault.updateSnapshot((ws) => {
+        const base = ensureSnapshotDefaults(ws);
+        const list = base.mockRules || [];
+        const exists = list.some((r) => r.id === rule.id);
+        return {
+          ...base,
+          mockRules: exists ? list.map((r) => (r.id === rule.id ? rule : r)) : [rule, ...list],
+        };
+      });
+      await chromium.updateRuntimePolicies({ mockRules: nextWorkspace.mockRules });
+      broadcastWs({ type: 'state-sync', payload: getStatePayload() });
+      res.json({ workspace: nextWorkspace, rule });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to save mock rule' });
+    }
+  });
+
+  app.delete('/api/mock-rules/:id', async (req, res) => {
+    try {
+      const nextWorkspace = vault.updateSnapshot((ws) => {
+        const base = ensureSnapshotDefaults(ws);
+        return {
+          ...base,
+          mockRules: (base.mockRules || []).filter((r) => r.id !== req.params.id),
+        };
+      });
+      await chromium.updateRuntimePolicies({ mockRules: nextWorkspace.mockRules });
+      broadcastWs({ type: 'state-sync', payload: getStatePayload() });
+      res.json({ workspace: nextWorkspace });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to delete mock rule' });
+    }
+  });
+
   // WebSocket Frame Inspector Routes
   app.post('/api/ws-frames/clear', (_req, res) => {
     wsFramesBuffer.length = 0;
@@ -1137,6 +1232,28 @@ export async function startWorkbenchServer(
     }
   });
 
+  // API Input Fuzzer Routes
+  app.get('/api/fuzz/state', (_req, res) => {
+    res.json({
+      activeRun: fuzzRunner.getLatestSummary(),
+    });
+  });
+
+  app.post('/api/fuzz/start', async (req, res) => {
+    try {
+      const config = req.body as FuzzRunConfig;
+      const run = await fuzzRunner.start(config, getActiveProfile());
+      res.json({ run });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to start API fuzz run' });
+    }
+  });
+
+  app.post('/api/fuzz/stop', (_req, res) => {
+    const run = fuzzRunner.stop();
+    res.json({ run });
+  });
+
   // AI Automated Test Case Generation (@google/genai)
   app.post('/api/tests/generate', async (req, res) => {
     try {
@@ -1332,6 +1449,7 @@ export async function startWorkbenchServer(
         scriptMonitorConfig: nextWorkspace.scriptMonitorConfig,
         interceptorConfig: nextWorkspace.interceptorConfig,
         oauthTokens: nextWorkspace.oauthTokens,
+        mockRules: nextWorkspace.mockRules,
         extensions: nextWorkspace.extensions,
       });
       await chromium.launch(getActiveProfile(), nextWorkspace.plugins, '/sandbox/shop');
@@ -1362,6 +1480,7 @@ export async function startWorkbenchServer(
     if (shuttingDown) return;
     shuttingDown = true;
     loadTester.stop();
+    fuzzRunner.stop();
     await chromium.stop().catch(() => undefined);
     await proxyServer.stop().catch(() => undefined);
     for (const client of clients) {
@@ -1395,6 +1514,7 @@ export async function startWorkbenchServer(
   localOrigin = `http://127.0.0.1:${actualPort}`;
   chromium.setLocalOrigin(localOrigin);
   loadTester.setLocalOrigin(localOrigin);
+  fuzzRunner.setLocalOrigin(localOrigin);
 
   console.log(`PrismQA Workbench listening on http://${host}:${actualPort} (Middleman Proxy :${proxyPort})`);
 

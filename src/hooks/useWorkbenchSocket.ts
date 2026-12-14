@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   BrowserTabInfo,
   ConsoleLogEntry,
+  FuzzRunSummary,
   InterceptedRequest,
   LoadTestRunSummary,
   MacroStep,
@@ -48,6 +49,7 @@ interface UseWorkbenchSocketOptions {
     wsFrames?: WebSocketFrameEntry[];
     wsConnections?: WebSocketConnectionInfo[];
     activeLoadTest?: LoadTestRunSummary | null;
+    activeFuzzRun?: FuzzRunSummary | null;
     pendingIntercepts?: InterceptedRequest[];
   }) => void;
   onStateSync: (data: {
@@ -69,6 +71,7 @@ interface UseWorkbenchSocketOptions {
   onWsFrame: (frame: WebSocketFrameEntry) => void;
   onWsConnection: (conn: WebSocketConnectionInfo) => void;
   onLoadTestProgress: (summary: LoadTestRunSummary) => void;
+  onFuzzProgress?: (summary: FuzzRunSummary) => void;
   onInterceptsChanged: (items: InterceptedRequest[]) => void;
   onMacroRecorded: (step: MacroStep) => void;
   onAutomationStep: (status: { stepId: string; status: string; description: string }) => void;
@@ -141,6 +144,9 @@ export function useWorkbenchSocket(options: UseWorkbenchSocketOptions) {
               break;
             case 'load-test-progress':
               callbacksRef.current.onLoadTestProgress(msg.payload as LoadTestRunSummary);
+              break;
+            case 'fuzz-progress':
+              callbacksRef.current.onFuzzProgress?.(msg.payload as FuzzRunSummary);
               break;
             case 'intercepts-changed':
               callbacksRef.current.onInterceptsChanged(msg.payload as InterceptedRequest[]);

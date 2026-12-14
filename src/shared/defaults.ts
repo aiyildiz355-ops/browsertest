@@ -3,6 +3,7 @@ import type {
   BrowserProfile,
   ChromiumExtension,
   LoadTestSuite,
+  MockRule,
   OAuthTokenEntry,
   PluginDefinition,
   RequestInterceptorConfig,
@@ -496,6 +497,62 @@ export function createDefaultInterceptorConfig(): RequestInterceptorConfig {
   };
 }
 
+export function createDefaultMockRules(): MockRule[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: 'mock-catalog-maintenance',
+      name: 'Sandbox Catalog 503 Maintenance Override',
+      enabled: false,
+      method: 'GET',
+      matchType: 'contains',
+      urlPattern: '/api/sandbox/catalog',
+      statusCode: 503,
+      responseHeaders: {
+        'Content-Type': 'application/json',
+        'X-Mock-Source': 'prismqa-mock-engine',
+        'Retry-After': '30',
+      },
+      responseBody: JSON.stringify(
+        {
+          error: 'Service Unavailable (Mocked by PrismQA)',
+          maintenanceWindow: true,
+          items: [],
+        },
+        null,
+        2,
+      ),
+      delayMs: 120,
+      updatedAt: now,
+    },
+    {
+      id: 'mock-rate-limit-probe',
+      name: 'Simulated 429 Too Many Requests',
+      enabled: false,
+      method: 'ALL',
+      matchType: 'wildcard',
+      urlPattern: '*/api/sandbox/echo-headers*',
+      statusCode: 429,
+      responseHeaders: {
+        'Content-Type': 'application/json',
+        'X-Mock-Source': 'prismqa-mock-engine',
+        'Retry-After': '5',
+      },
+      responseBody: JSON.stringify(
+        {
+          error: 'Rate limit exceeded (Mocked)',
+          limit: 60,
+          remaining: 0,
+        },
+        null,
+        2,
+      ),
+      delayMs: 0,
+      updatedAt: now,
+    },
+  ];
+}
+
 export function createInitialWorkspaceSnapshot(): WorkspaceSnapshot {
   const profiles = createDefaultProfiles();
   return {
@@ -512,5 +569,6 @@ export function createInitialWorkspaceSnapshot(): WorkspaceSnapshot {
     loadTestHistory: [],
     interceptorConfig: createDefaultInterceptorConfig(),
     oauthTokens: createDefaultOAuthTokens(),
+    mockRules: createDefaultMockRules(),
   };
 }

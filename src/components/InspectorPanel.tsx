@@ -19,6 +19,8 @@ import {
   Radio,
   FileJson,
   FileTerminal,
+  BarChart3,
+  GitCompare,
 } from 'lucide-react';
 import { buildCurlBashCommand, networkEntryToCurlBash } from '../shared/curl';
 import type { ParsedGraphQLTrafficItem } from '../shared/graphql';
@@ -34,6 +36,8 @@ import type {
   WebSocketFrameEntry,
 } from '../shared/types';
 import { GraphQLInspectorPanel } from './GraphQLInspectorPanel';
+import { HttpCompareModal } from './HttpCompareModal';
+import { NetworkWaterfallChart } from './NetworkWaterfallChart';
 import { WebSocketInspectorPanel } from './WebSocketInspectorPanel';
 
 interface InspectorPanelProps {
@@ -117,10 +121,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onClearLogs,
 }) => {
   const [subTab, setSubTab] = useState<'network' | 'interceptor' | 'graphql' | 'websocket' | 'cookies' | 'console'>('network');
+  const [networkView, setNetworkView] = useState<'table' | 'waterfall'>('table');
   const [search, setSearch] = useState('');
   const [methodFilter, setMethodFilter] = useState<string>('ALL');
   const [selectedLog, setSelectedLog] = useState<NetworkLogEntry | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [compareOpen, setCompareOpen] = useState<boolean>(false);
+  const [compareIds, setCompareIds] = useState<[string | null, string | null]>([null, null]);
   const [consoleLevel, setConsoleLevel] = useState<string>('ALL');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -204,6 +211,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     } else {
       setSelectedIds(new Set(filteredNetwork.map((e) => e.id)));
     }
+  };
+
+  const openComparisonModal = (preferIdA?: string | null, preferIdB?: string | null) => {
+    const pool = filteredNetwork.length > 0 ? filteredNetwork : networkLogs;
+    if (preferIdA) {
+      const other = preferIdB || pool.find((e) => e.id !== preferIdA)?.id || preferIdA;
+      setCompareIds([preferIdA, other]);
+      setCompareOpen(true);
+      return;
+    }
+    const checked = pool.filter((e) => selectedIds.has(e.id));
+    if (checked.length >= 2) {
+      setCompareIds([checked[0].id, checked[1].id]);
+    } else if (checked.length === 1) {
+      const other = pool.find((e) => e.id !== checked[0].id)?.id || checked[0].id;
+      setCompareIds([checked[0].id, other]);
+    } else {
+      setCompareIds([pool[0]?.id || null, pool[1]?.id || pool[0]?.id || null]);
+    }
+    setCompareOpen(true);
   };
 
   const filteredCookies = useMemo(() => {
@@ -431,6 +458,35 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
           {subTab === 'network' && (
             <>
+              <div className="inline-flex border border-[var(--border-strong)]" role="group" aria-label="Network display mode">
+                <button
+                  type="button"
+                  data-testid="network-view-table"
+                  aria-pressed={networkView === 'table'}
+                  onClick={() => setNetworkView('table')}
+                  className={`px-2 py-1 font-mono text-[10px] uppercase transition-colors ${
+                    networkView === 'table'
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-bold'
+                      : 'bg-[var(--surface-elevated)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  Table
+                </button>
+                <button
+                  type="button"
+                  data-testid="network-view-waterfall"
+                  aria-pressed={networkView === 'waterfall'}
+                  onClick={() => setNetworkView('waterfall')}
+                  className={`inline-flex items-center gap-1 px-2 py-1 font-mono text-[10px] uppercase border-l border-[var(--border-strong)] transition-colors ${
+                    networkView === 'waterfall'
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-bold'
+                      : 'bg-[var(--surface-elevated)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <BarChart3 className="w-3 h-3" aria-hidden="true" />
+                  <span>Waterfall</span>
+                </button>
+              </div>
               <select
                 aria-label="Filter HTTP method"
                 value={methodFilter}
@@ -444,6 +500,20 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <option value="DELETE">DELETE</option>
                 <option value="CONNECT">CONNECT</option>
               </select>
+              <button
+                type="button"
+                data-testid="network-compare-btn"
+                disabled={networkLogs.length === 0}
+                onClick={() => openComparisonModal()}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 border font-mono text-[11px] disabled:opacity-45 whitespace-nowrap ${
+                  selectedIds.size === 2
+                    ? 'border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--ink)] font-bold'
+                    : 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)] hover:border-[var(--accent)]'
+                }`}
+              >
+                <GitCompare className="w-3 h-3" aria-hidden="true" />
+                <span>{selectedIds.size === 2 ? 'Compare (2)' : 'Compare'}</span>
+              </button>
               <button
                 type="button"
                 onClick={onExportHar}
@@ -560,8 +630,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       {/* SubTab 1: Real-Time Network Traffic */}
       {subTab === 'network' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)]">
-          <div className={`${selectedLog ? 'lg:col-span-7' : 'lg:col-span-12'} max-h-72 overflow-auto`}>
-            {filteredNetwork.length === 0 ? (
+          <div
+            className={`${selectedLog ? 'lg:col-span-7' : 'lg:col-span-12'} ${
+              networkView === 'waterfall' ? 'max-h-[420px]' : 'max-h-72'
+            } overflow-auto`}
+          >
+            {networkView === 'waterfall' ? (
+              <NetworkWaterfallChart
+                entries={filteredNetwork}
+                selectedLogId={selectedLog?.id || null}
+                onSelectEntry={setSelectedLog}
+              />
+            ) : filteredNetwork.length === 0 ? (
               <div className="p-8 text-center font-mono text-xs text-[var(--ink-muted)]">
                 No HTTP traffic captured yet. Navigate inside the built-in browser to inspect middleman proxy requests.
               </div>
@@ -692,6 +772,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   {selectedLog.method} {selectedLog.url}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openComparisonModal(selectedLog.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent)] font-mono text-[11px] uppercase whitespace-nowrap"
+                  >
+                    <GitCompare className="w-3 h-3" aria-hidden="true" />
+                    <span>Compare</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => void handleCopyCurl(selectedCurlPreview, `detail-${selectedLog.id}`)}
@@ -1228,6 +1316,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           )}
         </div>
       )}
+
+      <HttpCompareModal
+        open={compareOpen}
+        entries={filteredNetwork.length > 0 ? filteredNetwork : networkLogs}
+        initialIdA={compareIds[0]}
+        initialIdB={compareIds[1]}
+        onClose={() => setCompareOpen(false)}
+        onNotify={onNotify}
+      />
     </section>
   );
 };

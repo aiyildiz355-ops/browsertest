@@ -542,6 +542,7 @@ export function validateWorkspaceImport(raw: unknown): {
     ...(Array.isArray(candidate.loadTestHistory) ? { loadTestHistory: candidate.loadTestHistory as WorkspaceSnapshot['loadTestHistory'] } : {}),
     ...(candidate.interceptorConfig ? { interceptorConfig: candidate.interceptorConfig as WorkspaceSnapshot['interceptorConfig'] } : {}),
     ...(Array.isArray(candidate.oauthTokens) ? { oauthTokens: candidate.oauthTokens as WorkspaceSnapshot['oauthTokens'] } : {}),
+    ...(Array.isArray(candidate.mockRules) ? { mockRules: candidate.mockRules as WorkspaceSnapshot['mockRules'] } : {}),
   };
 
   return { valid: true, snapshot };

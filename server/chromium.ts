@@ -7,6 +7,13 @@ import WebSocket from 'ws';
 import { createDefaultInterceptorConfig } from '../src/shared/defaults';
 import { buildChromiumCandidatePaths } from '../src/shared/electronConfig';
 import { shouldInterceptRequest } from '../src/shared/interceptor';
+import {
+  clampMockDelayMs,
+  clampMockStatusCode,
+  getStatusTextForCode,
+  matchMockRule,
+  normalizeMockResponseHeaders,
+} from '../src/shared/mockRules';
 import { injectOAuthTokenHeader, redactAuthorizationHeaders } from '../src/shared/oauth';
 import {
   buildExtensionInitScripts,
@@ -27,6 +34,7 @@ import type {
   InterceptorResolution,
   MacroStep,
   MessagingRecord,
+  MockRule,
   NetworkLogEntry,
   OAuthTokenEntry,
   PluginDefinition,
@@ -230,6 +238,7 @@ interface TabSession {
   extensionScriptId: string | null;
   wsUrls: Map<string, { url: string; createdAt: string; frameCount: number }>;
   cdpPendingRequests: Map<string, { url: string; method: string; startMs: number; headers: Record<string, string>; type: string; postData?: string }>;
+  mockedNetworkOverrides: Map<string, { ruleName: string; bodySnippet: string }>;
 }
 
 export class ChromiumEngine extends EventEmitter {
@@ -246,6 +255,7 @@ export class ChromiumEngine extends EventEmitter {
   private scriptMonitorConfig: ScriptMonitorConfig;
   private interceptorConfig: RequestInterceptorConfig;
   private oauthTokens: OAuthTokenEntry[];
+  private mockRules: MockRule[];
   private extensions: ChromiumExtension[];
   private isMacroRecording = false;
   private isAutomationRunning = false;
@@ -265,6 +275,7 @@ export class ChromiumEngine extends EventEmitter {
     initialScriptMonitorConfig: ScriptMonitorConfig;
     initialInterceptorConfig?: RequestInterceptorConfig;
     initialOAuthTokens?: OAuthTokenEntry[];
+    initialMockRules?: MockRule[];
     initialExtensions: ChromiumExtension[];
   }) {
     super();
@@ -278,6 +289,7 @@ export class ChromiumEngine extends EventEmitter {
     this.scriptMonitorConfig = options.initialScriptMonitorConfig;
     this.interceptorConfig = options.initialInterceptorConfig || createDefaultInterceptorConfig();
     this.oauthTokens = options.initialOAuthTokens || [];
+    this.mockRules = options.initialMockRules || [];
     this.extensions = options.initialExtensions;
   }
 
@@ -505,6 +517,7 @@ export class ChromiumEngine extends EventEmitter {
       extensionScriptId: null,
       wsUrls: new Map(),
       cdpPendingRequests: new Map(),
+      mockedNetworkOverrides: new Map(),
     };
 
     this.wireTabCdpListeners(tab);
@@ -837,6 +850,9 @@ export class ChromiumEngine extends EventEmitter {
       } catch {
         parsed = null;
       }
+      const mockOverride = tab.mockedNetworkOverrides.get(requestId);
+      if (mockOverride) tab.mockedNetworkOverrides.delete(requestId);
+
       if (parsed && parsed.protocol === 'https:') {
         this.emit('cdp-network', {
           id: `cdp-${requestId}`,
@@ -849,14 +865,17 @@ export class ChromiumEngine extends EventEmitter {
           statusText: resp.statusText || 'OK',
           type: pending.type === 'xhr' || pending.type === 'fetch' ? 'xhr' : 'document',
           source: 'cdp',
-          route: this.activeProfile.upstreamProxy.enabled
-            ? `Middleman Tunnel -> ${this.activeProfile.upstreamProxy.host}`
-            : 'Middleman Tunnel (Decrypted via CDP)',
+          route: mockOverride
+            ? `Mock Rule · ${mockOverride.ruleName}`
+            : this.activeProfile.upstreamProxy.enabled
+              ? `Middleman Tunnel -> ${this.activeProfile.upstreamProxy.host}`
+              : 'Middleman Tunnel (Decrypted via CDP)',
           durationMs: Date.now() - pending.startMs,
           sizeBytes: resp.encodedDataLength || 0,
           requestHeaders: redactAuthorizationHeaders(pending.headers),
           responseHeaders: resp.headers || {},
           requestBody: pending.postData,
+          ...(mockOverride ? { responseBodySnippet: mockOverride.bodySnippet, pluginTags: [`Mock:${mockOverride.ruleName}`] } : {}),
         } satisfies NetworkLogEntry);
       }
       tab.cdpPendingRequests.delete(requestId);
@@ -1027,6 +1046,65 @@ export class ChromiumEngine extends EventEmitter {
         }
 
         const oauthOutcome = injectOAuthTokenHeader(reqUrl, req?.headers || {}, this.oauthTokens);
+
+        // Evaluate enabled Mock Rules (works cleanly for both loopback HTTP and HTTPS targets)
+        const matchedMock = matchMockRule(reqUrl, reqMethod, this.mockRules);
+        if (matchedMock) {
+          const mockStart = Date.now();
+          const delayMs = clampMockDelayMs(matchedMock.delayMs);
+          if (delayMs > 0) {
+            await new Promise((r) => setTimeout(r, delayMs));
+          }
+          const statusCode = clampMockStatusCode(matchedMock.statusCode);
+          const headersMap = normalizeMockResponseHeaders(matchedMock.responseHeaders);
+          const responseHeaders = Object.entries(headersMap).map(([name, value]) => ({ name, value }));
+          const bodyStr = matchedMock.responseBody ?? '';
+          const bodyBase64 = Buffer.from(bodyStr, 'utf8').toString('base64');
+
+          const networkId = typeof params.networkId === 'string' ? params.networkId : '';
+          let parsedMockUrl: URL | null = null;
+          try {
+            parsedMockUrl = new URL(reqUrl);
+          } catch {
+            parsedMockUrl = null;
+          }
+
+          if (parsedMockUrl?.protocol === 'https:' && networkId) {
+            tab.mockedNetworkOverrides.set(networkId, {
+              ruleName: matchedMock.name,
+              bodySnippet: bodyStr.slice(0, 4000),
+            });
+          } else if (parsedMockUrl) {
+            this.emit('cdp-network', {
+              id: `mock-${++cdpLogSeq}`,
+              timestamp: new Date().toISOString(),
+              method: reqMethod,
+              url: parsedMockUrl.toString(),
+              host: parsedMockUrl.host,
+              path: parsedMockUrl.pathname + parsedMockUrl.search,
+              status: statusCode,
+              statusText: getStatusTextForCode(statusCode),
+              type: resourceType === 'XHR' || resourceType === 'Fetch' ? 'xhr' : 'document',
+              source: 'cdp',
+              route: `Mock Rule · ${matchedMock.name}`,
+              durationMs: Date.now() - mockStart,
+              sizeBytes: Buffer.byteLength(bodyStr, 'utf8'),
+              requestHeaders: redactAuthorizationHeaders(oauthOutcome.headers),
+              responseHeaders: headersMap,
+              requestBody: typeof req?.postData === 'string' ? req.postData.slice(0, 2000) : undefined,
+              responseBodySnippet: bodyStr.slice(0, 4000),
+              pluginTags: [`Mock:${matchedMock.name}`],
+            } satisfies NetworkLogEntry);
+          }
+
+          await cdp.send('Fetch.fulfillRequest', {
+            requestId,
+            responseCode: statusCode,
+            responseHeaders,
+            body: bodyBase64,
+          });
+          return;
+        }
 
         if (this.interceptorConfig.enabled && shouldInterceptRequest(reqUrl, reqMethod, this.interceptorConfig)) {
           const item: InterceptedRequest = {
@@ -1226,10 +1304,11 @@ export class ChromiumEngine extends EventEmitter {
       tab.extensionScriptId = addedExt?.identifier || null;
     }
 
-    // Enable or disable CDP Fetch for Request Interceptor, OAuth Vault injection, or Script URL blocking
+    // Enable or disable CDP Fetch for Request Interceptor, Mock Rules, OAuth Vault injection, or Script URL blocking
     const hasActiveOAuth = this.oauthTokens.some((t) => t.enabled && t.accessToken.trim().length > 0);
+    const hasActiveMock = this.mockRules.some((r) => r.enabled && r.urlPattern.trim().length > 0);
     try {
-      if (this.interceptorConfig.enabled || hasActiveOAuth) {
+      if (this.interceptorConfig.enabled || hasActiveOAuth || hasActiveMock) {
         await tab.cdp.send('Fetch.enable', {
           patterns: [{ urlPattern: '*', requestStage: 'Request' }],
         });
@@ -1277,6 +1356,7 @@ export class ChromiumEngine extends EventEmitter {
     scriptMonitorConfig?: ScriptMonitorConfig;
     interceptorConfig?: RequestInterceptorConfig;
     oauthTokens?: OAuthTokenEntry[];
+    mockRules?: MockRule[];
     extensions?: ChromiumExtension[];
   }): Promise<void> {
     if (options.scrapeConfig) this.scrapeConfig = options.scrapeConfig;
@@ -1289,6 +1369,7 @@ export class ChromiumEngine extends EventEmitter {
       }
     }
     if (options.oauthTokens) this.oauthTokens = options.oauthTokens;
+    if (options.mockRules) this.mockRules = options.mockRules;
     if (options.extensions) this.extensions = options.extensions;
     for (const tab of this.tabs) {
       await this.applySettingsToTab(tab);

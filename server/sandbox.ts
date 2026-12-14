@@ -262,6 +262,80 @@ export function registerSandboxRoutes(app: Express): void {
     }, jitterMs);
   });
 
+  // Built-in API Fuzz QA Endpoint for validating malformed JSON, SQLi sanitization, and boundary limits
+  app.all('/api/sandbox/fuzz-target', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const queryVal = typeof req.query.q === 'string' ? req.query.q : undefined;
+    const headerVal = typeof req.headers['x-fuzz-input'] === 'string' ? req.headers['x-fuzz-input'] : undefined;
+    const bodyIsArray = Array.isArray(req.body);
+    const bodyObj = !bodyIsArray && req.body && typeof req.body === 'object'
+      ? (req.body as Record<string, unknown>)
+      : null;
+
+    if (req.method !== 'GET' && req.method !== 'HEAD' && bodyIsArray) {
+      res.status(422).json({
+        error: 'Validation failed: root payload must be a JSON object.',
+        code: 'INVALID_ROOT_TYPE',
+      });
+      return;
+    }
+
+    const candidates: Array<{ source: string; value: string }> = [];
+    if (queryVal !== undefined) candidates.push({ source: 'query.q', value: queryVal });
+    if (headerVal !== undefined) candidates.push({ source: 'header.x-fuzz-input', value: headerVal });
+    if (bodyObj) {
+      for (const [k, v] of Object.entries(bodyObj)) {
+        candidates.push({ source: `body.${k}`, value: v === undefined || v === null ? '' : String(v) });
+      }
+    }
+
+    for (const item of candidates) {
+      if (item.value === '9999999999999999') {
+        res.status(500).json({
+          error: `RangeError: 64-bit integer overflow in sandbox fuzz target (${item.source})`,
+          code: 'SANDBOX_BOUNDARY_OVERFLOW',
+        });
+        return;
+      }
+      if (item.value.includes('\u0000')) {
+        res.status(400).json({
+          error: `Rejected embedded null byte in ${item.source}`,
+          code: 'INVALID_ENCODING',
+        });
+        return;
+      }
+      if (/('|"|--|;\s*select|\bunion\s+select\b)/i.test(item.value)) {
+        res.status(400).json({
+          error: `Rejected potential SQL metacharacter sequence in ${item.source} (parameterized guard).`,
+          code: 'INPUT_SANITIZATION_BLOCK',
+        });
+        return;
+      }
+      if (item.value.length > 512) {
+        res.status(413).json({
+          error: `Input length (${item.value.length}) exceeds 512 character cap in ${item.source}.`,
+          code: 'PAYLOAD_TOO_LARGE',
+        });
+        return;
+      }
+      if (item.value.trim() === '' || item.value === '-1') {
+        res.status(422).json({
+          error: `Boundary validation failed for ${item.source}: non-empty positive value expected.`,
+          code: 'BOUNDARY_VALIDATION_ERROR',
+        });
+        return;
+      }
+    }
+
+    res.json({
+      ok: true,
+      validated: true,
+      method: req.method,
+      inspectedCount: candidates.length,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
   app.get('/sandbox/shop', (_req: Request, res: Response) => {
     res.type('html').send(`<!doctype html>
 <html><head><meta charset="utf-8"><title>QA Storefront</title><style>${BASE_SANDBOX_CSS}</style></head>

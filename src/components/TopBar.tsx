@@ -3,6 +3,10 @@ import { Video, Square } from 'lucide-react';
 
 export type WorkbenchTab =
   | 'browser'
+  | 'security'
+  | 'fuzzer'
+  | 'mockrules'
+  | 'hardiff'
   | 'graphql'
   | 'websocket'
   | 'oauth'

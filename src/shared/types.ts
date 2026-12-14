@@ -195,6 +195,22 @@ export interface VaultStateSummary {
   lastSavedAt: string | null;
 }
 
+export type MockMatchType = 'contains' | 'wildcard' | 'regex';
+
+export interface MockRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  method: 'ALL' | 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
+  matchType: MockMatchType;
+  urlPattern: string;
+  statusCode: number;
+  responseHeaders: Record<string, string>;
+  responseBody: string;
+  delayMs: number;
+  updatedAt: string;
+}
+
 export interface WorkspaceSnapshot {
   version: number;
   activeProfileId: string;
@@ -209,6 +225,7 @@ export interface WorkspaceSnapshot {
   loadTestHistory?: LoadTestRunSummary[];
   interceptorConfig?: RequestInterceptorConfig;
   oauthTokens?: OAuthTokenEntry[];
+  mockRules?: MockRule[];
 }
 
 export interface OAuthTokenEntry {
@@ -469,3 +486,83 @@ export interface LoadTestSuite {
   config: LoadTestConfig;
   updatedAt: string;
 }
+
+export type FuzzCategory = 'malformed' | 'sqli' | 'boundary' | 'custom';
+export type FuzzSurface = 'query' | 'json-body' | 'header';
+export type FuzzFindingSeverity = 'anomaly' | 'warning' | 'handled' | 'error';
+
+export interface FuzzPayloadTemplate {
+  id: string;
+  category: FuzzCategory;
+  label: string;
+  payload: string;
+  rawBodyOverride?: boolean;
+  rationale: string;
+}
+
+export interface FuzzRunConfig {
+  targetName: string;
+  method: string;
+  targetUrl: string;
+  headers: Record<string, string>;
+  baseBody?: string;
+  queryParamName: string;
+  bodyFieldName: string;
+  headerTargetName: string;
+  categories: FuzzCategory[];
+  surfaces: FuzzSurface[];
+  customPayloads?: string[];
+  concurrency: number;
+  timeoutMs: number;
+  maxCases: number;
+}
+
+export interface FuzzMutationCase {
+  id: string;
+  category: FuzzCategory;
+  surface: FuzzSurface;
+  label: string;
+  payloadPreview: string;
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body?: string;
+  rawBodyOverride?: boolean;
+}
+
+export interface FuzzCaseResult {
+  id: string;
+  timestamp: string;
+  category: FuzzCategory;
+  surface: FuzzSurface;
+  label: string;
+  payloadPreview: string;
+  method: string;
+  url: string;
+  status: number;
+  durationMs: number;
+  sizeBytes: number;
+  severity: FuzzFindingSeverity;
+  findings: string[];
+  responseSnippet: string;
+  error?: string;
+}
+
+export interface FuzzRunSummary {
+  id: string;
+  targetName: string;
+  targetUrl: string;
+  method: string;
+  status: 'running' | 'completed' | 'aborted';
+  startedAt: string;
+  endedAt?: string;
+  plannedCases: number;
+  completedCases: number;
+  anomalies: number;
+  warnings: number;
+  handled: number;
+  errors: number;
+  avgMs: number;
+  results: FuzzCaseResult[];
+}
+
