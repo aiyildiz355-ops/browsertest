@@ -18,6 +18,8 @@ import {
   Blocks,
   Activity,
   Braces,
+  Radio,
+  KeyRound,
 } from 'lucide-react';
 import type { WorkbenchTab } from './TopBar';
 import type { BrowserProfile, VaultStateSummary } from '../shared/types';
@@ -35,6 +37,8 @@ interface SidebarNavProps {
   onToggleOfflineMode: () => void;
   networkCount: number;
   graphqlCount: number;
+  wsFramesCount: number;
+  oauthTokensCount: number;
   scrapeCount: number;
   scriptEventsCount: number;
   extensionsCount: number;
@@ -45,6 +49,8 @@ interface SidebarNavProps {
 const NAV_ITEMS: Array<{ id: WorkbenchTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'browser', label: 'Browser & Proxy', icon: Globe },
   { id: 'graphql', label: 'GraphQL Inspector', icon: Braces },
+  { id: 'websocket', label: 'WS Frame Inspector', icon: Radio },
+  { id: 'oauth', label: 'OAuth Token Vault', icon: KeyRound },
   { id: 'scraper', label: 'Data & Storage Scraper', icon: Database },
   { id: 'scripts', label: 'Script Build Guard', icon: FileCode2 },
   { id: 'extensions', label: 'Chromium Extensions', icon: Blocks },
@@ -70,6 +76,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   onToggleOfflineMode,
   networkCount,
   graphqlCount,
+  wsFramesCount,
+  oauthTokensCount,
   scrapeCount,
   scriptEventsCount,
   extensionsCount,
@@ -125,6 +133,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               let countText: string | null = null;
               if (item.id === 'browser' && networkCount > 0) countText = String(networkCount);
               else if (item.id === 'graphql' && graphqlCount > 0) countText = String(graphqlCount);
+              else if (item.id === 'websocket' && wsFramesCount > 0) countText = String(wsFramesCount);
+              else if (item.id === 'oauth' && oauthTokensCount > 0) countText = String(oauthTokensCount);
               else if (item.id === 'scraper' && scrapeCount > 0) countText = String(scrapeCount);
               else if (item.id === 'scripts' && scriptEventsCount > 0) countText = String(scriptEventsCount);
               else if (item.id === 'extensions' && extensionsCount > 0) countText = String(extensionsCount);

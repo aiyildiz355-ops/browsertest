@@ -1,5 +1,26 @@
 export type WebRTCMode = 'default' | 'proxy-only-ice' | 'strict-block';
 
+export type NetworkThrottlePreset = 'none' | '4g' | '3g' | 'slow-3g' | 'offline';
+export type CpuThrottleRate = 1 | 2 | 4 | 6;
+
+export interface ThrottlingConfig {
+  cpuRate: CpuThrottleRate;
+  networkPreset: NetworkThrottlePreset;
+}
+
+export type TlsPresetId = 'native' | 'chrome-134' | 'firefox-136' | 'safari-18' | 'custom';
+
+export interface TlsFingerprintConfig {
+  enabled: boolean;
+  preset: TlsPresetId;
+  minVersion: 'TLSv1.2' | 'TLSv1.3';
+  maxVersion: 'TLSv1.2' | 'TLSv1.3';
+  ciphers: string;
+  ecdhCurve: string;
+  sigalgs: string;
+  alpnProtocols: string[];
+}
+
 export interface FingerprintConfig {
   enabled: boolean;
   canvasNoise: boolean;
@@ -74,6 +95,8 @@ export interface BrowserProfile {
   challengeConfig: ChallengeConfig;
   autoSaveSession: boolean;
   offlineMode: boolean;
+  throttling?: ThrottlingConfig;
+  tlsFingerprint?: TlsFingerprintConfig;
   savedSession?: SavedSessionState;
   updatedAt: string;
 }
@@ -185,6 +208,43 @@ export interface WorkspaceSnapshot {
   loadTestSuites?: LoadTestSuite[];
   loadTestHistory?: LoadTestRunSummary[];
   interceptorConfig?: RequestInterceptorConfig;
+  oauthTokens?: OAuthTokenEntry[];
+}
+
+export interface OAuthTokenEntry {
+  id: string;
+  name: string;
+  accessToken: string;
+  tokenType: string;
+  headerName: string;
+  urlPattern: string;
+  scope?: string;
+  expiresAt?: string;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WebSocketFrameEntry {
+  id: string;
+  connectionId: string;
+  timestamp: string;
+  direction: 'sent' | 'received';
+  url: string;
+  opcode: number;
+  format: 'text' | 'binary';
+  payloadText?: string;
+  payloadBase64?: string;
+  byteLength: number;
+}
+
+export interface WebSocketConnectionInfo {
+  id: string;
+  url: string;
+  status: 'open' | 'closed' | 'error';
+  createdAt: string;
+  closedAt?: string;
+  frameCount: number;
 }
 
 export interface RequestInterceptorConfig {

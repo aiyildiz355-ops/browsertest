@@ -2,8 +2,16 @@ import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import { injectOAuthTokenHeader, redactAuthorizationHeaders } from '../src/shared/oauth';
 import { applyPluginNetworkRules, buildProfileExtraHeaders, validateUpstreamProxy } from '../src/shared/rules';
-import type { BrowserProfile, NetworkLogEntry, PluginDefinition, UpstreamProxyConfig } from '../src/shared/types';
+import { buildNodeTlsOptions } from '../src/shared/tls';
+import type {
+  BrowserProfile,
+  NetworkLogEntry,
+  OAuthTokenEntry,
+  PluginDefinition,
+  UpstreamProxyConfig,
+} from '../src/shared/types';
 
 let requestCounter = 0;
 
@@ -21,11 +29,17 @@ export class MiddlemanProxyServer extends EventEmitter {
   private port = 0;
   private getProfile: () => BrowserProfile;
   private getPlugins: () => PluginDefinition[];
+  private getOAuthTokens: () => OAuthTokenEntry[];
 
-  constructor(getProfile: () => BrowserProfile, getPlugins: () => PluginDefinition[]) {
+  constructor(
+    getProfile: () => BrowserProfile,
+    getPlugins: () => PluginDefinition[],
+    getOAuthTokens: () => OAuthTokenEntry[] = () => [],
+  ) {
     super();
     this.getProfile = getProfile;
     this.getPlugins = getPlugins;
+    this.getOAuthTokens = getOAuthTokens;
   }
 
   public async start(): Promise<number> {
@@ -106,7 +120,13 @@ export class MiddlemanProxyServer extends EventEmitter {
       mergedHeaders['user-agent'] = profile.userAgent;
     }
 
-    const ruleOutcome = applyPluginNetworkRules(parsedUrl.toString(), mergedHeaders, plugins);
+    const oauthTokens = this.getOAuthTokens();
+    const oauthOutcome = injectOAuthTokenHeader(parsedUrl.toString(), mergedHeaders, oauthTokens);
+
+    const ruleOutcome = applyPluginNetworkRules(parsedUrl.toString(), oauthOutcome.headers, plugins);
+    if (oauthOutcome.matchedToken && !ruleOutcome.tags.includes(`OAuth:${oauthOutcome.matchedToken.name}`)) {
+      ruleOutcome.tags.push(`OAuth:${oauthOutcome.matchedToken.name}`);
+    }
     if (ruleOutcome.blocked) {
       const durationMs = Date.now() - startMs;
       clientRes.writeHead(403, { 'Content-Type': 'application/json', 'X-Prism-Blocked': 'true' });
@@ -126,7 +146,7 @@ export class MiddlemanProxyServer extends EventEmitter {
         route: 'Middleman Blocked',
         durationMs,
         sizeBytes: Buffer.byteLength(body),
-        requestHeaders: ruleOutcome.headers,
+        requestHeaders: redactAuthorizationHeaders(ruleOutcome.headers),
         responseHeaders: { 'content-type': 'application/json', 'x-prism-blocked': 'true' },
         responseBodySnippet: body,
         blocked: true,
@@ -163,6 +183,22 @@ export class MiddlemanProxyServer extends EventEmitter {
         }
       }
 
+      const safeLoggedHeaders = redactAuthorizationHeaders(forwardHeaders);
+      const tlsOpts = isHttpsTarget ? buildNodeTlsOptions(profile.tlsFingerprint) : null;
+      const customHttpsAgent =
+        isHttpsTarget && tlsOpts && (tlsOpts.ciphers || tlsOpts.minVersion)
+          ? new https.Agent({
+              keepAlive: false,
+              rejectUnauthorized: true,
+              minVersion: tlsOpts.minVersion,
+              maxVersion: tlsOpts.maxVersion,
+              ciphers: tlsOpts.ciphers,
+              ecdhCurve: tlsOpts.ecdhCurve,
+              sigalgs: tlsOpts.sigalgs,
+              ALPNProtocols: tlsOpts.ALPNProtocols,
+            })
+          : undefined;
+
       const transport = isHttpsTarget ? https : http;
       const upstreamReq = transport.request(
         {
@@ -171,6 +207,7 @@ export class MiddlemanProxyServer extends EventEmitter {
           method: clientReq.method,
           path: requestPath,
           headers: forwardHeaders,
+          ...(customHttpsAgent ? { agent: customHttpsAgent } : {}),
         },
         (upstreamRes) => {
           const respHeaders = sanitizeHeaders(upstreamRes.headers);
@@ -210,7 +247,7 @@ export class MiddlemanProxyServer extends EventEmitter {
               route: useUpstream ? `Middleman -> ${upstream.host}:${upstream.port}` : 'Middleman Direct',
               durationMs: Date.now() - startMs,
               sizeBytes: totalBytes,
-              requestHeaders: forwardHeaders,
+              requestHeaders: safeLoggedHeaders,
               responseHeaders: respHeaders,
               requestBody: reqBody.length > 0 ? reqBody.toString('utf8').slice(0, 2000) : undefined,
               responseBodySnippet: snippet,
@@ -239,7 +276,7 @@ export class MiddlemanProxyServer extends EventEmitter {
           route: useUpstream ? `Middleman -> ${upstream.host}:${upstream.port} (Failed)` : 'Middleman Direct (Failed)',
           durationMs: Date.now() - startMs,
           sizeBytes: 0,
-          requestHeaders: forwardHeaders,
+          requestHeaders: safeLoggedHeaders,
           responseHeaders: {},
           responseBodySnippet: err.message,
           pluginTags: ruleOutcome.tags,

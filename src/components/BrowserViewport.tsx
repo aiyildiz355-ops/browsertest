@@ -13,8 +13,21 @@ import {
   X,
   AppWindow,
 } from 'lucide-react';
-import { SANDBOX_TARGETS, VIEWPORT_PRESETS } from '../shared/defaults';
-import type { BrowserProfile, BrowserTabInfo } from '../shared/types';
+import { createDefaultThrottling, SANDBOX_TARGETS, VIEWPORT_PRESETS } from '../shared/defaults';
+import {
+  CPU_THROTTLE_OPTIONS,
+  NETWORK_THROTTLE_PRESETS,
+  clampCpuThrottleRate,
+  getNetworkThrottleDefinition,
+  normalizeNetworkThrottlePreset,
+} from '../shared/throttling';
+import type {
+  BrowserProfile,
+  BrowserTabInfo,
+  CpuThrottleRate,
+  NetworkThrottlePreset,
+  ThrottlingConfig,
+} from '../shared/types';
 import type { BrowserRuntimeStatus, ScreencastFrame } from '../hooks/useWorkbenchSocket';
 
 interface BrowserViewportProps {
@@ -32,6 +45,7 @@ interface BrowserViewportProps {
   onToggleMacroRecord: () => void;
   onSaveSession: () => void;
   onChangeViewport: (width: number, height: number) => void;
+  onChangeThrottling: (throttling: ThrottlingConfig) => void;
   sendMouse: (payload: {
     type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel';
     x: number;
@@ -59,6 +73,7 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   onToggleMacroRecord,
   onSaveSession,
   onChangeViewport,
+  onChangeThrottling,
   sendMouse,
   sendKey,
 }) => {
@@ -121,6 +136,11 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
   };
 
   const currentPresetValue = `${profile.viewportWidth}x${profile.viewportHeight}`;
+  const currentThrottling: ThrottlingConfig = {
+    cpuRate: clampCpuThrottleRate(profile.throttling?.cpuRate ?? createDefaultThrottling().cpuRate),
+    networkPreset: normalizeNetworkThrottlePreset(profile.throttling?.networkPreset, profile.offlineMode),
+  };
+  const currentNetDef = getNetworkThrottleDefinition(currentThrottling.networkPreset);
   const tabs: BrowserTabInfo[] =
     browserStatus.tabs && browserStatus.tabs.length > 0
       ? browserStatus.tabs
@@ -263,6 +283,59 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
             ))}
           </select>
 
+          <label htmlFor="network-throttle-select" className="sr-only">
+            Network throttling preset
+          </label>
+          <select
+            id="network-throttle-select"
+            data-testid="network-throttle-select"
+            value={currentThrottling.networkPreset}
+            onChange={(e) =>
+              onChangeThrottling({
+                ...currentThrottling,
+                networkPreset: e.target.value as NetworkThrottlePreset,
+              })
+            }
+            title={`Network condition: ${currentNetDef.bandwidthSummary}`}
+            className={`border px-2.5 py-1.5 font-mono text-[11px] rounded-none shrink-0 ${
+              currentThrottling.networkPreset !== 'none'
+                ? 'border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--ink)] font-bold'
+                : 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)]'
+            }`}
+          >
+            {NETWORK_THROTTLE_PRESETS.map((n) => (
+              <option key={n.id} value={n.id}>
+                Net: {n.shortLabel}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="cpu-throttle-select" className="sr-only">
+            CPU slowdown multiplier
+          </label>
+          <select
+            id="cpu-throttle-select"
+            data-testid="cpu-throttle-select"
+            value={String(currentThrottling.cpuRate)}
+            onChange={(e) =>
+              onChangeThrottling({
+                ...currentThrottling,
+                cpuRate: clampCpuThrottleRate(Number(e.target.value)) as CpuThrottleRate,
+              })
+            }
+            className={`border px-2.5 py-1.5 font-mono text-[11px] rounded-none shrink-0 ${
+              currentThrottling.cpuRate > 1
+                ? 'border-[var(--accent)] bg-[var(--accent-dim)] text-[var(--ink)] font-bold'
+                : 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)]'
+            }`}
+          >
+            {CPU_THROTTLE_OPTIONS.map((c) => (
+              <option key={c.rate} value={String(c.rate)}>
+                {c.shortLabel}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={onToggleMacroRecord}
@@ -297,8 +370,8 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
       </div>
 
       {/* Sandbox Target Shortcuts */}
-      <div className="px-3.5 py-1.5 border-b border-[var(--border)] bg-[var(--sidebar-bg)] flex items-center justify-between gap-4 overflow-x-auto">
-        <div className="flex items-center gap-3 text-[11px]">
+      <div className="px-3.5 py-1.5 border-b border-[var(--border)] bg-[var(--sidebar-bg)] flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="flex flex-wrap items-center gap-3 text-[11px]">
           <span className="font-mono text-[10px] uppercase font-bold text-[var(--ink-faint)] whitespace-nowrap shrink-0">
             Built-in Targets:
           </span>
@@ -317,8 +390,13 @@ export const BrowserViewport: React.FC<BrowserViewportProps> = ({
             </button>
           ))}
         </div>
-        <div className="font-mono text-[10px] text-[var(--ink-muted)] whitespace-nowrap shrink-0 tabular-nums">
-          WebRTC: {profile.webrtcMode} · {profile.fingerprint.enabled ? 'Fingerprint Spoof On' : 'Native Fingerprint'}
+        <div
+          data-testid="browser-status-strip"
+          title={`Network: ${currentNetDef.bandwidthSummary}`}
+          className="font-mono text-[10px] text-[var(--ink-muted)] whitespace-nowrap shrink-0 tabular-nums"
+        >
+          Net: {currentNetDef.shortLabel} · CPU: {currentThrottling.cpuRate}x · WebRTC: {profile.webrtcMode} ·{' '}
+          {profile.fingerprint.enabled ? 'Spoof On' : 'Native FP'}
         </div>
       </div>
 

@@ -3,10 +3,13 @@ import type {
   BrowserProfile,
   ChromiumExtension,
   LoadTestSuite,
+  OAuthTokenEntry,
   PluginDefinition,
   RequestInterceptorConfig,
   ScrapeConfig,
   ScriptMonitorConfig,
+  ThrottlingConfig,
+  TlsFingerprintConfig,
   WorkspaceSnapshot,
 } from './types';
 
@@ -63,6 +66,54 @@ export const SANDBOX_TARGETS = [
   { id: 'lab', label: 'WS, Storage & Script Lab', path: '/sandbox/lab' },
 ];
 
+export function createDefaultThrottling(): ThrottlingConfig {
+  return {
+    cpuRate: 1,
+    networkPreset: 'none',
+  };
+}
+
+export function createDefaultTlsFingerprint(preset: TlsFingerprintConfig['preset'] = 'chrome-134'): TlsFingerprintConfig {
+  if (preset === 'firefox-136') {
+    return {
+      enabled: false,
+      preset: 'firefox-136',
+      minVersion: 'TLSv1.2',
+      maxVersion: 'TLSv1.3',
+      ciphers: 'TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_256_GCM_SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305',
+      ecdhCurve: 'X25519:P-256:P-384:P-521',
+      sigalgs: 'ecdsa_secp256r1_sha256:ecdsa_secp384r1_sha384:rsa_pss_rsae_sha256:rsa_pkcs1_sha256',
+      alpnProtocols: ['h2', 'http/1.1'],
+    };
+  }
+  if (preset === 'safari-18') {
+    return {
+      enabled: false,
+      preset: 'safari-18',
+      minVersion: 'TLSv1.2',
+      maxVersion: 'TLSv1.3',
+      ciphers: 'TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384',
+      ecdhCurve: 'X25519:P-256:P-384',
+      sigalgs: 'ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256:rsa_pkcs1_sha256:ecdsa_secp384r1_sha384',
+      alpnProtocols: ['h2', 'http/1.1'],
+    };
+  }
+  return {
+    enabled: false,
+    preset,
+    minVersion: 'TLSv1.2',
+    maxVersion: 'TLSv1.3',
+    ciphers: 'TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305',
+    ecdhCurve: 'X25519:P-256:P-384',
+    sigalgs: 'ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256:rsa_pkcs1_sha256:ecdsa_secp384r1_sha384:rsa_pss_rsae_sha384',
+    alpnProtocols: ['h2', 'http/1.1'],
+  };
+}
+
+export function createDefaultOAuthTokens(): OAuthTokenEntry[] {
+  return [];
+}
+
 export function createDefaultProfiles(): BrowserProfile[] {
   const now = new Date().toISOString();
   return [
@@ -111,6 +162,8 @@ export function createDefaultProfiles(): BrowserProfile[] {
       },
       autoSaveSession: true,
       offlineMode: false,
+      throttling: createDefaultThrottling(),
+      tlsFingerprint: createDefaultTlsFingerprint('chrome-134'),
       updatedAt: now,
     },
     {
@@ -155,6 +208,8 @@ export function createDefaultProfiles(): BrowserProfile[] {
       },
       autoSaveSession: true,
       offlineMode: false,
+      throttling: createDefaultThrottling(),
+      tlsFingerprint: createDefaultTlsFingerprint('safari-18'),
       updatedAt: now,
     },
     {
@@ -199,6 +254,8 @@ export function createDefaultProfiles(): BrowserProfile[] {
       },
       autoSaveSession: true,
       offlineMode: false,
+      throttling: createDefaultThrottling(),
+      tlsFingerprint: createDefaultTlsFingerprint('chrome-134'),
       updatedAt: now,
     },
   ];
@@ -454,5 +511,6 @@ export function createInitialWorkspaceSnapshot(): WorkspaceSnapshot {
     loadTestSuites: createDefaultLoadTestSuites(),
     loadTestHistory: [],
     interceptorConfig: createDefaultInterceptorConfig(),
+    oauthTokens: createDefaultOAuthTokens(),
   };
 }

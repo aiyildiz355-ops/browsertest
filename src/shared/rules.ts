@@ -535,6 +535,13 @@ export function validateWorkspaceImport(raw: unknown): {
     suites: Array.isArray(candidate.suites) ? (candidate.suites as WorkspaceSnapshot['suites']) : [],
     plugins: Array.isArray(candidate.plugins) ? (candidate.plugins as WorkspaceSnapshot['plugins']) : [],
     recordings: Array.isArray(candidate.recordings) ? (candidate.recordings as WorkspaceSnapshot['recordings']) : [],
+    ...(candidate.scrapeConfig ? { scrapeConfig: candidate.scrapeConfig as WorkspaceSnapshot['scrapeConfig'] } : {}),
+    ...(candidate.scriptMonitorConfig ? { scriptMonitorConfig: candidate.scriptMonitorConfig as WorkspaceSnapshot['scriptMonitorConfig'] } : {}),
+    ...(Array.isArray(candidate.extensions) ? { extensions: candidate.extensions as WorkspaceSnapshot['extensions'] } : {}),
+    ...(Array.isArray(candidate.loadTestSuites) ? { loadTestSuites: candidate.loadTestSuites as WorkspaceSnapshot['loadTestSuites'] } : {}),
+    ...(Array.isArray(candidate.loadTestHistory) ? { loadTestHistory: candidate.loadTestHistory as WorkspaceSnapshot['loadTestHistory'] } : {}),
+    ...(candidate.interceptorConfig ? { interceptorConfig: candidate.interceptorConfig as WorkspaceSnapshot['interceptorConfig'] } : {}),
+    ...(Array.isArray(candidate.oauthTokens) ? { oauthTokens: candidate.oauthTokens as WorkspaceSnapshot['oauthTokens'] } : {}),
   };
 
   return { valid: true, snapshot };

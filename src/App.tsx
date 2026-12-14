@@ -7,25 +7,31 @@ import { ExtensionsPanel } from './components/ExtensionsPanel';
 import { GraphQLInspectorPanel } from './components/GraphQLInspectorPanel';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LoadTestPanel } from './components/LoadTestPanel';
+import { OAuthVaultPanel } from './components/OAuthVaultPanel';
 import { PluginsPanel } from './components/PluginsPanel';
-import { PrivacyPanel } from './components/PrivacyPanel';
+import { PrivacyPanel, type TlsProbeResult } from './components/PrivacyPanel';
 import { ProfilesVaultPanel } from './components/ProfilesVaultPanel';
 import { RecordingsPanel } from './components/RecordingsPanel';
 import { ScraperPanel } from './components/ScraperPanel';
 import { ScriptGuardPanel } from './components/ScriptGuardPanel';
 import { SidebarNav } from './components/SidebarNav';
 import { TopBar, type WorkbenchTab } from './components/TopBar';
+import { WebSocketInspectorPanel } from './components/WebSocketInspectorPanel';
 import { useWorkbenchSocket, type BrowserRuntimeStatus, type ScreencastFrame } from './hooks/useWorkbenchSocket';
 import {
   createDefaultExtensions,
   createDefaultInterceptorConfig,
   createDefaultLoadTestSuites,
+  createDefaultOAuthTokens,
   createDefaultScrapeConfig,
   createDefaultScriptMonitorConfig,
+  createDefaultThrottling,
+  createDefaultTlsFingerprint,
   createInitialWorkspaceSnapshot,
 } from './shared/defaults';
 import { extractGraphQLTraffic } from './shared/graphql';
 import { buildHarArchive } from './shared/har';
+import { buildMultiRequestShellScript, buildPostmanCollection } from './shared/requestExport';
 import type {
   AutomationSuite,
   BrowserProfile,
@@ -41,6 +47,7 @@ import type {
   MacroStep,
   MessagingRecord,
   NetworkLogEntry,
+  OAuthTokenEntry,
   PluginDefinition,
   RequestInterceptorConfig,
   ScrapeConfig,
@@ -49,7 +56,11 @@ import type {
   ScriptMonitorConfig,
   SessionRecordingMeta,
   StorageChangeRecord,
+  ThrottlingConfig,
+  TlsFingerprintConfig,
   VaultStateSummary,
+  WebSocketConnectionInfo,
+  WebSocketFrameEntry,
   WorkspaceSnapshot,
 } from './shared/types';
 import { loadOfflineWorkspace, saveOfflineWorkspace } from './utils/offlineDb';
@@ -69,12 +80,18 @@ async function apiJson<T>(url: string, options?: RequestInit): Promise<T> {
 function normalizeWorkspace(ws: WorkspaceSnapshot): WorkspaceSnapshot {
   return {
     ...ws,
+    profiles: (ws.profiles || []).map((p) => ({
+      ...p,
+      throttling: p.throttling || createDefaultThrottling(),
+      tlsFingerprint: p.tlsFingerprint || createDefaultTlsFingerprint(),
+    })),
     scrapeConfig: ws.scrapeConfig || createDefaultScrapeConfig(),
     scriptMonitorConfig: ws.scriptMonitorConfig || createDefaultScriptMonitorConfig(),
     extensions: ws.extensions || createDefaultExtensions(),
     loadTestSuites: ws.loadTestSuites || createDefaultLoadTestSuites(),
     loadTestHistory: ws.loadTestHistory || [],
     interceptorConfig: ws.interceptorConfig || createDefaultInterceptorConfig(),
+    oauthTokens: ws.oauthTokens || createDefaultOAuthTokens(),
   };
 }
 
@@ -114,6 +131,8 @@ export default function App() {
   const [storageChanges, setStorageChanges] = useState<StorageChangeRecord[]>([]);
   const [messagingRecords, setMessagingRecords] = useState<MessagingRecord[]>([]);
   const [scriptEvents, setScriptEvents] = useState<ScriptCompilationEvent[]>([]);
+  const [wsFrames, setWsFrames] = useState<WebSocketFrameEntry[]>([]);
+  const [wsConnections, setWsConnections] = useState<WebSocketConnectionInfo[]>([]);
   const [activeLoadTest, setActiveLoadTest] = useState<LoadTestRunSummary | null>(null);
   const [pendingIntercepts, setPendingIntercepts] = useState<InterceptedRequest[]>([]);
   const [cookies, setCookies] = useState<CookieItem[]>([]);
@@ -180,6 +199,8 @@ export default function App() {
       if (data.storageChanges) setStorageChanges(data.storageChanges);
       if (data.messagingRecords) setMessagingRecords(data.messagingRecords);
       if (data.scriptEvents) setScriptEvents(data.scriptEvents);
+      if (data.wsFrames) setWsFrames(data.wsFrames);
+      if (data.wsConnections) setWsConnections(data.wsConnections);
       if (data.activeLoadTest !== undefined) setActiveLoadTest(data.activeLoadTest);
       if (data.pendingIntercepts) setPendingIntercepts(data.pendingIntercepts);
       void refreshCookies();
@@ -223,6 +244,15 @@ export default function App() {
     onScriptEvent: (entry) => {
       setScriptEvents((prev) => [entry, ...prev].slice(0, 250));
     },
+    onWsFrame: (frame) => {
+      setWsFrames((prev) => [frame, ...prev].slice(0, 300));
+    },
+    onWsConnection: (conn) => {
+      setWsConnections((prev) => {
+        const rest = prev.filter((c) => c.id !== conn.id);
+        return [conn, ...rest].slice(0, 60);
+      });
+    },
     onLoadTestProgress: (summary) => {
       setActiveLoadTest(summary);
     },
@@ -256,6 +286,8 @@ export default function App() {
       storageChanges?: StorageChangeRecord[];
       messagingRecords?: MessagingRecord[];
       scriptEvents?: ScriptCompilationEvent[];
+      wsFrames?: WebSocketFrameEntry[];
+      wsConnections?: WebSocketConnectionInfo[];
       activeLoadTest?: LoadTestRunSummary | null;
       pendingIntercepts?: InterceptedRequest[];
     }>('/api/state')
@@ -274,6 +306,8 @@ export default function App() {
         if (data.storageChanges) setStorageChanges(data.storageChanges);
         if (data.messagingRecords) setMessagingRecords(data.messagingRecords);
         if (data.scriptEvents) setScriptEvents(data.scriptEvents);
+        if (data.wsFrames) setWsFrames(data.wsFrames);
+        if (data.wsConnections) setWsConnections(data.wsConnections);
         if (data.activeLoadTest !== undefined) setActiveLoadTest(data.activeLoadTest);
         if (data.pendingIntercepts) setPendingIntercepts(data.pendingIntercepts);
       })
@@ -311,7 +345,18 @@ export default function App() {
   const loadTestSuites = workspace.loadTestSuites || createDefaultLoadTestSuites();
   const loadTestHistory = workspace.loadTestHistory || [];
   const interceptorConfig = workspace.interceptorConfig || createDefaultInterceptorConfig();
+  const oauthTokens = workspace.oauthTokens || createDefaultOAuthTokens();
   const graphqlOperations = useMemo(() => extractGraphQLTraffic(networkLogs), [networkLogs]);
+
+  const triggerClientDownload = useCallback((content: string, filename: string, mimeType: string) => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, []);
 
   const handleDownloadHar = useCallback(
     (includeSavedSessions = true) => {
@@ -323,18 +368,78 @@ export default function App() {
         currentUrl: browserStatus.currentUrl,
         includeSavedSessions,
       });
-      const json = JSON.stringify(archive, null, 2);
-      const blob = new Blob([json], { type: 'application/har+json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `prismqa-session-${new Date().toISOString().replace(/[:.]/g, '-')}.har`;
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerClientDownload(
+        JSON.stringify(archive, null, 2),
+        `prismqa-session-${new Date().toISOString().replace(/[:.]/g, '-')}.har`,
+        'application/har+json',
+      );
       showToast(`Exported HAR 1.2 archive (${archive.log.entries.length} HTTP entries).`);
     },
-    [networkLogs, activeProfile, workspace.profiles, cookies, browserStatus.currentUrl, showToast],
+    [networkLogs, activeProfile, workspace.profiles, cookies, browserStatus.currentUrl, showToast, triggerClientDownload],
   );
+
+  const handleDownloadPostman = useCallback(
+    (entries: NetworkLogEntry[]) => {
+      const collection = buildPostmanCollection(entries, `PrismQA · ${activeProfile.name}`);
+      triggerClientDownload(
+        JSON.stringify(collection, null, 2),
+        `prismqa-postman-${new Date().toISOString().replace(/[:.]/g, '-')}.json`,
+        'application/json',
+      );
+      showToast(`Exported Postman v2.1 collection (${collection.item.length} requests).`);
+    },
+    [activeProfile.name, showToast, triggerClientDownload],
+  );
+
+  const handleDownloadShellScript = useCallback(
+    (entries: NetworkLogEntry[]) => {
+      const script = buildMultiRequestShellScript(entries, {
+        title: `PrismQA Replay · ${activeProfile.name}`,
+      });
+      triggerClientDownload(
+        script,
+        `prismqa-replay-${new Date().toISOString().replace(/[:.]/g, '-')}.sh`,
+        'text/x-shellscript',
+      );
+      showToast(`Exported multi-request bash script (${entries.length} cURL calls).`);
+    },
+    [activeProfile.name, showToast, triggerClientDownload],
+  );
+
+  const handleChangeThrottling = useCallback(
+    async (throttling: ThrottlingConfig) => {
+      setWorkspace((prev) => ({
+        ...prev,
+        profiles: prev.profiles.map((p) =>
+          p.id === prev.activeProfileId
+            ? { ...p, throttling, offlineMode: throttling.networkPreset === 'offline' }
+            : p,
+        ),
+      }));
+      try {
+        const res = await apiJson<{ workspace: WorkspaceSnapshot }>('/api/browser/throttling', {
+          method: 'POST',
+          body: JSON.stringify(throttling),
+        });
+        const norm = normalizeWorkspace(res.workspace);
+        setWorkspace(norm);
+        syncOfflineMirror(norm);
+        showToast(
+          `Throttling updated: Net ${throttling.networkPreset.toUpperCase()} · CPU ${throttling.cpuRate}x`,
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Failed to apply throttling');
+      }
+    },
+    [showToast, syncOfflineMirror],
+  );
+
+  const handleClearWsFrames = useCallback(async () => {
+    await apiJson('/api/ws-frames/clear', { method: 'POST' });
+    setWsFrames([]);
+    setWsConnections([]);
+    showToast('Cleared WebSocket frames.');
+  }, [showToast]);
 
   const handleToggleVideoRecording = async () => {
     if (isVideoRecording) {
@@ -611,6 +716,7 @@ export default function App() {
             onChangeViewport={(width, height) =>
               void handleSaveProfile({ ...activeProfile, viewportWidth: width, viewportHeight: height })
             }
+            onChangeThrottling={(t) => void handleChangeThrottling(t)}
             sendMouse={sendMouse}
             sendKey={sendKey}
           />
@@ -651,6 +757,8 @@ export default function App() {
           }
           networkCount={networkLogs.length}
           graphqlCount={graphqlOperations.length}
+          wsFramesCount={wsFrames.length}
+          oauthTokensCount={oauthTokens.length}
           scrapeCount={scrapedNetwork.length + storageChanges.length + messagingRecords.length}
           scriptEventsCount={scriptEvents.length}
           extensionsCount={extensions.filter((e) => e.enabled).length}
@@ -695,6 +803,7 @@ export default function App() {
                 onChangeViewport={(width, height) =>
                   void handleSaveProfile({ ...activeProfile, viewportWidth: width, viewportHeight: height })
                 }
+                onChangeThrottling={(t) => void handleChangeThrottling(t)}
                 sendMouse={sendMouse}
                 sendKey={sendKey}
               />
@@ -702,6 +811,8 @@ export default function App() {
               <InspectorPanel
                 networkLogs={networkLogs}
                 graphqlOperations={graphqlOperations}
+                wsFrames={wsFrames}
+                wsConnections={wsConnections}
                 consoleLogs={consoleLogs}
                 cookies={cookies}
                 proxyPort={proxyPort}
@@ -749,6 +860,9 @@ export default function App() {
                   showToast(`Forwarded ${res.forwarded} paused request(s).`);
                 }}
                 onExportHar={() => handleDownloadHar(true)}
+                onExportPostman={handleDownloadPostman}
+                onExportShellScript={handleDownloadShellScript}
+                onClearWsFrames={() => void handleClearWsFrames()}
                 onOpenSandboxLab={() => {
                   setActiveTab('browser');
                   void handleNavigate('/sandbox/lab');
@@ -803,6 +917,48 @@ export default function App() {
                   body: JSON.stringify({ target: 'network' }),
                 }).then(() => setNetworkLogs([]));
               }}
+            />
+          )}
+
+          {activeTab === 'websocket' && (
+            <WebSocketInspectorPanel
+              frames={wsFrames}
+              connections={wsConnections}
+              onClearFrames={() => void handleClearWsFrames()}
+              onOpenSandboxLab={() => {
+                setActiveTab('browser');
+                void handleNavigate('/sandbox/lab');
+              }}
+              onNotify={showToast}
+            />
+          )}
+
+          {activeTab === 'oauth' && (
+            <OAuthVaultPanel
+              tokens={oauthTokens}
+              onSaveToken={async (token: Partial<OAuthTokenEntry>) => {
+                const res = await apiJson<{ workspace: WorkspaceSnapshot }>('/api/oauth-tokens', {
+                  method: 'POST',
+                  body: JSON.stringify(token),
+                });
+                const norm = normalizeWorkspace(res.workspace);
+                setWorkspace(norm);
+                syncOfflineMirror(norm);
+              }}
+              onDeleteToken={async (id: string) => {
+                const res = await apiJson<{ workspace: WorkspaceSnapshot }>(`/api/oauth-tokens/${encodeURIComponent(id)}`, {
+                  method: 'DELETE',
+                });
+                const norm = normalizeWorkspace(res.workspace);
+                setWorkspace(norm);
+                syncOfflineMirror(norm);
+                showToast('Deleted OAuth token from encrypted vault.');
+              }}
+              onOpenSandboxLab={() => {
+                setActiveTab('browser');
+                void handleNavigate('/sandbox/lab');
+              }}
+              onNotify={showToast}
             />
           )}
 
@@ -1004,6 +1160,12 @@ export default function App() {
                   body: JSON.stringify(config),
                 })
               }
+              onProbeTls={(config: TlsFingerprintConfig) =>
+                apiJson<TlsProbeResult>('/api/privacy/tls-probe', {
+                  method: 'POST',
+                  body: JSON.stringify(config),
+                })
+              }
             />
           )}
 
@@ -1099,6 +1261,8 @@ export default function App() {
                 })
               }
               onDownloadHar={(includeSessions) => handleDownloadHar(includeSessions)}
+              onDownloadPostman={() => handleDownloadPostman(networkLogs)}
+              onDownloadShellScript={() => handleDownloadShellScript(networkLogs)}
               onImport={async (bundle, passphrase) => {
                 const res = await apiJson<{ workspace: WorkspaceSnapshot }>('/api/import', {
                   method: 'POST',

@@ -11,6 +11,8 @@ import type {
   ScriptCompilationEvent,
   StorageChangeRecord,
   VaultStateSummary,
+  WebSocketConnectionInfo,
+  WebSocketFrameEntry,
   WorkspaceSnapshot,
 } from '../shared/types';
 
@@ -43,6 +45,8 @@ interface UseWorkbenchSocketOptions {
     storageChanges?: StorageChangeRecord[];
     messagingRecords?: MessagingRecord[];
     scriptEvents?: ScriptCompilationEvent[];
+    wsFrames?: WebSocketFrameEntry[];
+    wsConnections?: WebSocketConnectionInfo[];
     activeLoadTest?: LoadTestRunSummary | null;
     pendingIntercepts?: InterceptedRequest[];
   }) => void;
@@ -62,6 +66,8 @@ interface UseWorkbenchSocketOptions {
   onScrapeStorage: (entry: StorageChangeRecord) => void;
   onScrapeMessaging: (entry: MessagingRecord) => void;
   onScriptEvent: (entry: ScriptCompilationEvent) => void;
+  onWsFrame: (frame: WebSocketFrameEntry) => void;
+  onWsConnection: (conn: WebSocketConnectionInfo) => void;
   onLoadTestProgress: (summary: LoadTestRunSummary) => void;
   onInterceptsChanged: (items: InterceptedRequest[]) => void;
   onMacroRecorded: (step: MacroStep) => void;
@@ -126,6 +132,12 @@ export function useWorkbenchSocket(options: UseWorkbenchSocketOptions) {
               break;
             case 'script-event':
               callbacksRef.current.onScriptEvent(msg.payload as ScriptCompilationEvent);
+              break;
+            case 'ws-frame':
+              callbacksRef.current.onWsFrame(msg.payload as WebSocketFrameEntry);
+              break;
+            case 'ws-connection':
+              callbacksRef.current.onWsConnection(msg.payload as WebSocketConnectionInfo);
               break;
             case 'load-test-progress':
               callbacksRef.current.onLoadTestProgress(msg.payload as LoadTestRunSummary);

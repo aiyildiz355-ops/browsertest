@@ -16,6 +16,9 @@ import {
   SlidersHorizontal,
   Braces,
   Download,
+  Radio,
+  FileJson,
+  FileTerminal,
 } from 'lucide-react';
 import { buildCurlBashCommand, networkEntryToCurlBash } from '../shared/curl';
 import type { ParsedGraphQLTrafficItem } from '../shared/graphql';
@@ -27,12 +30,17 @@ import type {
   InterceptorResolution,
   NetworkLogEntry,
   RequestInterceptorConfig,
+  WebSocketConnectionInfo,
+  WebSocketFrameEntry,
 } from '../shared/types';
 import { GraphQLInspectorPanel } from './GraphQLInspectorPanel';
+import { WebSocketInspectorPanel } from './WebSocketInspectorPanel';
 
 interface InspectorPanelProps {
   networkLogs: NetworkLogEntry[];
   graphqlOperations: ParsedGraphQLTrafficItem[];
+  wsFrames: WebSocketFrameEntry[];
+  wsConnections: WebSocketConnectionInfo[];
   consoleLogs: ConsoleLogEntry[];
   cookies: CookieItem[];
   proxyPort: number;
@@ -43,6 +51,9 @@ interface InspectorPanelProps {
   onResolveIntercept: (requestId: string, resolution: InterceptorResolution) => Promise<void>;
   onForwardAllIntercepts: () => Promise<void>;
   onExportHar: () => void;
+  onExportPostman: (entries: NetworkLogEntry[]) => void;
+  onExportShellScript: (entries: NetworkLogEntry[]) => void;
+  onClearWsFrames: () => void;
   onOpenSandboxLab?: () => void;
   onNotify: (msg: string) => void;
   onRefreshCookies: () => void;
@@ -82,6 +93,8 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   networkLogs,
   graphqlOperations,
+  wsFrames,
+  wsConnections,
   consoleLogs,
   cookies,
   proxyPort,
@@ -92,6 +105,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onResolveIntercept,
   onForwardAllIntercepts,
   onExportHar,
+  onExportPostman,
+  onExportShellScript,
+  onClearWsFrames,
   onOpenSandboxLab,
   onNotify,
   onRefreshCookies,
@@ -100,10 +116,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onClearCookies,
   onClearLogs,
 }) => {
-  const [subTab, setSubTab] = useState<'network' | 'interceptor' | 'graphql' | 'cookies' | 'console'>('network');
+  const [subTab, setSubTab] = useState<'network' | 'interceptor' | 'graphql' | 'websocket' | 'cookies' | 'console'>('network');
   const [search, setSearch] = useState('');
   const [methodFilter, setMethodFilter] = useState<string>('ALL');
   const [selectedLog, setSelectedLog] = useState<NetworkLogEntry | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [consoleLevel, setConsoleLevel] = useState<string>('ALL');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -164,6 +181,30 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       );
     });
   }, [networkLogs, methodFilter, search]);
+
+  const exportTargetEntries = useMemo(() => {
+    if (selectedIds.size === 0) return filteredNetwork;
+    const picked = filteredNetwork.filter((e) => selectedIds.has(e.id));
+    return picked.length > 0 ? picked : filteredNetwork;
+  }, [filteredNetwork, selectedIds]);
+
+  const toggleRowChecked = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllFilteredChecked = () => {
+    const allChecked = filteredNetwork.length > 0 && filteredNetwork.every((e) => selectedIds.has(e.id));
+    if (allChecked) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredNetwork.map((e) => e.id)));
+    }
+  };
 
   const filteredCookies = useMemo(() => {
     if (!search.trim()) return cookies;
@@ -312,6 +353,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </button>
           <button
             type="button"
+            data-testid="inspector-ws-tab"
+            onClick={() => setSubTab('websocket')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-[11px] font-mono uppercase whitespace-nowrap border-t-2 transition-colors ${
+              subTab === 'websocket'
+                ? 'bg-[var(--surface)] text-[var(--ink)] font-bold border-t-[var(--accent)] border-x border-x-[var(--border-strong)]'
+                : 'border-t-transparent text-[var(--ink-muted)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="tabular-nums">WebSockets ({wsFrames.length})</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setSubTab('cookies');
               onRefreshCookies();
@@ -361,7 +415,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             Middleman :{proxyPort} · {upstreamLabel}
           </span>
 
-          {subTab !== 'interceptor' && subTab !== 'graphql' && (
+          {subTab !== 'interceptor' && subTab !== 'graphql' && subTab !== 'websocket' && (
             <div className="relative">
               <Search className="w-3 h-3 text-[var(--ink-faint)] absolute left-2 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
@@ -400,8 +454,29 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="export-postman-btn"
+                disabled={exportTargetEntries.length === 0}
+                onClick={() => onExportPostman(exportTargetEntries)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-45 whitespace-nowrap"
+              >
+                <FileJson className="w-3 h-3" aria-hidden="true" />
+                <span>Postman{selectedIds.size > 0 ? ` (${exportTargetEntries.length})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="export-shell-btn"
+                disabled={exportTargetEntries.length === 0}
+                onClick={() => onExportShellScript(exportTargetEntries)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-45 whitespace-nowrap"
+              >
+                <FileTerminal className="w-3 h-3" aria-hidden="true" />
+                <span>Shell (.sh)</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setSelectedLog(null);
+                  setSelectedIds(new Set());
                   onClearLogs('network');
                 }}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-[var(--border-strong)] bg-[var(--surface-elevated)] font-mono text-[11px] text-[var(--ink)] hover:border-[var(--accent)]"
@@ -494,6 +569,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <table className="w-full text-left border-collapse font-mono text-[11px]">
                 <thead className="sticky top-0 bg-[var(--sidebar-bg)] border-b-2 border-[var(--border-strong)] text-[10px] uppercase tracking-[0.08em] text-[var(--ink-muted)]">
                   <tr>
+                    <th className="py-2 px-2 w-7">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all filtered requests for export"
+                        checked={filteredNetwork.length > 0 && filteredNetwork.every((e) => selectedIds.has(e.id))}
+                        onChange={toggleAllFilteredChecked}
+                      />
+                    </th>
                     <th className="py-2 px-2.5 font-bold">Method</th>
                     <th className="py-2 px-2.5 font-bold">Status</th>
                     <th className="py-2 px-2.5 font-bold">Host & Path</th>
@@ -523,6 +606,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             : 'hover:bg-[var(--accent-dim)]/50'
                         }`}
                       >
+                        <td className="py-2 px-2">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${entry.method} ${entry.path} for export`}
+                            checked={selectedIds.has(entry.id)}
+                            onChange={() => toggleRowChecked(entry.id)}
+                          />
+                        </td>
                         <td className="py-2 px-2.5 font-bold text-[var(--ink)] whitespace-nowrap">
                           <button
                             type="button"
@@ -980,6 +1071,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           operations={graphqlOperations}
           onNotify={onNotify}
           onOpenSandboxLab={onOpenSandboxLab}
+        />
+      )}
+
+      {/* SubTab 3b: WebSocket Frames */}
+      {subTab === 'websocket' && (
+        <WebSocketInspectorPanel
+          compact
+          frames={wsFrames}
+          connections={wsConnections}
+          onClearFrames={onClearWsFrames}
+          onOpenSandboxLab={onOpenSandboxLab}
+          onNotify={onNotify}
         />
       )}
 

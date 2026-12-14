@@ -12,13 +12,17 @@ import { MiddlemanProxyServer, testUpstreamProxyConnectivity } from './server/pr
 import { SessionVideoRecorder } from './server/recorder';
 import { registerSandboxRoutes } from './server/sandbox';
 import { ScrapeLogger } from './server/scraper';
+import { runLiveTlsFingerprintProbe } from './server/tlsProbe';
 import { decryptJsonPayload, EncryptedVaultStore } from './server/vault';
 import {
   createDefaultExtensions,
   createDefaultInterceptorConfig,
   createDefaultLoadTestSuites,
+  createDefaultOAuthTokens,
   createDefaultScrapeConfig,
   createDefaultScriptMonitorConfig,
+  createDefaultThrottling,
+  createDefaultTlsFingerprint,
   createInitialWorkspaceSnapshot,
 } from './src/shared/defaults';
 import { resolveDataDir } from './src/shared/electronConfig';
@@ -29,6 +33,7 @@ import {
   validateUpstreamProxy,
   validateWorkspaceImport,
 } from './src/shared/rules';
+import { clampCpuThrottleRate, normalizeNetworkThrottlePreset } from './src/shared/throttling';
 import type {
   AutomationSuite,
   BrowserProfile,
@@ -44,6 +49,7 @@ import type {
   MacroStep,
   MessagingRecord,
   NetworkLogEntry,
+  OAuthTokenEntry,
   PluginDefinition,
   RequestInterceptorConfig,
   ScrapeConfig,
@@ -52,6 +58,10 @@ import type {
   ScriptMonitorConfig,
   SessionRecordingMeta,
   StorageChangeRecord,
+  ThrottlingConfig,
+  TlsFingerprintConfig,
+  WebSocketConnectionInfo,
+  WebSocketFrameEntry,
   WorkspaceSnapshot,
 } from './src/shared/types';
 
@@ -75,12 +85,18 @@ export interface WorkbenchServerHandle {
 function ensureSnapshotDefaults(ws: WorkspaceSnapshot): WorkspaceSnapshot {
   return {
     ...ws,
+    profiles: (ws.profiles || []).map((p) => ({
+      ...p,
+      throttling: p.throttling || createDefaultThrottling(),
+      tlsFingerprint: p.tlsFingerprint || createDefaultTlsFingerprint(),
+    })),
     scrapeConfig: ws.scrapeConfig || createDefaultScrapeConfig(),
     scriptMonitorConfig: ws.scriptMonitorConfig || createDefaultScriptMonitorConfig(),
     extensions: ws.extensions || createDefaultExtensions(),
     loadTestSuites: ws.loadTestSuites || createDefaultLoadTestSuites(),
     loadTestHistory: ws.loadTestHistory || [],
     interceptorConfig: ws.interceptorConfig || createDefaultInterceptorConfig(),
+    oauthTokens: ws.oauthTokens || createDefaultOAuthTokens(),
   };
 }
 
@@ -130,13 +146,15 @@ export async function startWorkbenchServer(
     getActiveSnapshot().scriptMonitorConfig || createDefaultScriptMonitorConfig();
   const getInterceptorConfig = (): RequestInterceptorConfig =>
     getActiveSnapshot().interceptorConfig || createDefaultInterceptorConfig();
+  const getOAuthTokens = (): OAuthTokenEntry[] =>
+    getActiveSnapshot().oauthTokens || createDefaultOAuthTokens();
   const getExtensions = (): ChromiumExtension[] => getActiveSnapshot().extensions || createDefaultExtensions();
 
   const scrapeLogger = new ScrapeLogger(path.join(dataDir, 'scrapes'));
   const extensionStore = new ExtensionStore(path.join(dataDir, 'extensions'));
   extensionStore.syncAll(getExtensions());
 
-  const proxyServer = new MiddlemanProxyServer(getActiveProfile, getPlugins);
+  const proxyServer = new MiddlemanProxyServer(getActiveProfile, getPlugins, getOAuthTokens);
   const proxyPort = await proxyServer.start();
 
   const chromium = new ChromiumEngine({
@@ -148,11 +166,14 @@ export async function startWorkbenchServer(
     initialScrapeConfig: getScrapeConfig(),
     initialScriptMonitorConfig: getScriptConfig(),
     initialInterceptorConfig: getInterceptorConfig(),
+    initialOAuthTokens: getOAuthTokens(),
     initialExtensions: getExtensions(),
   });
 
   const networkBuffer: NetworkLogEntry[] = [];
   const consoleBuffer: ConsoleLogEntry[] = [];
+  const wsFramesBuffer: WebSocketFrameEntry[] = [];
+  const wsConnectionsMap = new Map<string, WebSocketConnectionInfo>();
 
   const handleScrapedNetwork = (entry: NetworkLogEntry) => {
     const cfg = getScrapeConfig();
@@ -221,6 +242,21 @@ export async function startWorkbenchServer(
 
   chromium.on('intercepts-changed', (payload: InterceptedRequest[]) => {
     broadcastWs({ type: 'intercepts-changed', payload });
+  });
+
+  chromium.on('ws-frame', (frame: WebSocketFrameEntry) => {
+    wsFramesBuffer.unshift(frame);
+    if (wsFramesBuffer.length > 300) wsFramesBuffer.length = 300;
+    broadcastWs({ type: 'ws-frame', payload: frame });
+  });
+
+  chromium.on('ws-connection', (conn: WebSocketConnectionInfo) => {
+    wsConnectionsMap.set(conn.id, conn);
+    if (wsConnectionsMap.size > 40) {
+      const oldestKey = wsConnectionsMap.keys().next().value;
+      if (oldestKey) wsConnectionsMap.delete(oldestKey);
+    }
+    broadcastWs({ type: 'ws-connection', payload: conn });
   });
 
   const recorder = new SessionVideoRecorder(path.join(dataDir, 'recordings'));
@@ -311,9 +347,13 @@ export async function startWorkbenchServer(
 
   wssEcho.on('connection', (ws) => {
     ws.send(JSON.stringify({ type: 'welcome', service: 'PrismQA Sandbox WS Echo', ts: new Date().toISOString() }));
-    ws.on('message', (data) => {
-      const text = data.toString('utf8');
-      ws.send(JSON.stringify({ echo: text, serverTs: new Date().toISOString() }));
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) {
+        ws.send(data, { binary: true });
+      } else {
+        const text = data.toString('utf8');
+        ws.send(JSON.stringify({ echo: text, serverTs: new Date().toISOString() }));
+      }
     });
   });
 
@@ -339,6 +379,8 @@ export async function startWorkbenchServer(
           storageChanges: scrapeLogger.storageChanges.slice(0, 100),
           messagingRecords: scrapeLogger.messagingRecords.slice(0, 100),
           scriptEvents: scrapeLogger.scriptEvents.slice(0, 120),
+          wsFrames: wsFramesBuffer.slice(0, 150),
+          wsConnections: Array.from(wsConnectionsMap.values()),
           activeLoadTest: loadTester.getLatestSummary(),
           pendingIntercepts: chromium.getPendingIntercepts(),
         },
@@ -389,6 +431,8 @@ export async function startWorkbenchServer(
       storageChanges: scrapeLogger.storageChanges.slice(0, 120),
       messagingRecords: scrapeLogger.messagingRecords.slice(0, 120),
       scriptEvents: scrapeLogger.scriptEvents.slice(0, 120),
+      wsFrames: wsFramesBuffer.slice(0, 150),
+      wsConnections: Array.from(wsConnectionsMap.values()),
       activeLoadTest: loadTester.getLatestSummary(),
       pendingIntercepts: chromium.getPendingIntercepts(),
     });
@@ -454,6 +498,36 @@ export async function startWorkbenchServer(
   app.post('/api/browser/macro-recording', async (req, res) => {
     await chromium.setMacroRecording(Boolean(req.body?.enabled));
     res.json({ browser: chromium.getStatus() });
+  });
+
+  app.post('/api/browser/throttling', async (req, res) => {
+    try {
+      const throttling: ThrottlingConfig = {
+        cpuRate: clampCpuThrottleRate(req.body?.cpuRate),
+        networkPreset: normalizeNetworkThrottlePreset(req.body?.networkPreset),
+      };
+      const nextWorkspace = vault.updateSnapshot((ws) => {
+        const base = ensureSnapshotDefaults(ws);
+        return {
+          ...base,
+          profiles: base.profiles.map((p) =>
+            p.id === base.activeProfileId
+              ? {
+                  ...p,
+                  throttling,
+                  offlineMode: throttling.networkPreset === 'offline',
+                  updatedAt: new Date().toISOString(),
+                }
+              : p,
+          ),
+        };
+      });
+      await chromium.setThrottling(throttling);
+      broadcastWs({ type: 'state-sync', payload: getStatePayload() });
+      res.json({ workspace: nextWorkspace, browser: chromium.getStatus(), throttling });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update throttling' });
+    }
   });
 
   app.post('/api/tabs', async (req, res) => {
@@ -662,6 +736,96 @@ export async function startWorkbenchServer(
       res.json({ ok: true, forwarded, pendingIntercepts: chromium.getPendingIntercepts() });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to forward queued requests' });
+    }
+  });
+
+  // OAuth Token Vault Routes (Encrypted inside VaultSnapshot)
+  app.post('/api/oauth-tokens', async (req, res) => {
+    try {
+      const body = (req.body || {}) as Partial<OAuthTokenEntry>;
+      if (!body.name?.trim() || !body.accessToken?.trim()) {
+        res.status(400).json({ error: 'Token name and access token value are required' });
+        return;
+      }
+      const now = new Date().toISOString();
+      const entry: OAuthTokenEntry = {
+        id: body.id && body.id.trim() ? body.id.trim() : `oauth-${Date.now()}`,
+        name: body.name.trim(),
+        accessToken: body.accessToken.trim(),
+        tokenType: (body.tokenType || 'Bearer').trim() || 'Bearer',
+        headerName: (body.headerName || 'Authorization').trim() || 'Authorization',
+        urlPattern: (body.urlPattern || '*').trim() || '*',
+        scope: body.scope?.trim() || undefined,
+        expiresAt: body.expiresAt?.trim() || undefined,
+        enabled: body.enabled !== false,
+        createdAt: body.createdAt || now,
+        updatedAt: now,
+      };
+      const nextWorkspace = vault.updateSnapshot((ws) => {
+        const base = ensureSnapshotDefaults(ws);
+        const list = base.oauthTokens || [];
+        const exists = list.some((t) => t.id === entry.id);
+        return {
+          ...base,
+          oauthTokens: exists ? list.map((t) => (t.id === entry.id ? entry : t)) : [entry, ...list],
+        };
+      });
+      await chromium.updateRuntimePolicies({ oauthTokens: nextWorkspace.oauthTokens });
+      broadcastWs({ type: 'state-sync', payload: getStatePayload() });
+      res.json({ workspace: nextWorkspace, token: entry });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to save OAuth token' });
+    }
+  });
+
+  app.delete('/api/oauth-tokens/:id', async (req, res) => {
+    try {
+      const nextWorkspace = vault.updateSnapshot((ws) => {
+        const base = ensureSnapshotDefaults(ws);
+        return {
+          ...base,
+          oauthTokens: (base.oauthTokens || []).filter((t) => t.id !== req.params.id),
+        };
+      });
+      await chromium.updateRuntimePolicies({ oauthTokens: nextWorkspace.oauthTokens });
+      broadcastWs({ type: 'state-sync', payload: getStatePayload() });
+      res.json({ workspace: nextWorkspace });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to delete OAuth token' });
+    }
+  });
+
+  // WebSocket Frame Inspector Routes
+  app.post('/api/ws-frames/clear', (_req, res) => {
+    wsFramesBuffer.length = 0;
+    for (const [id, conn] of wsConnectionsMap.entries()) {
+      if (conn.status === 'closed') wsConnectionsMap.delete(id);
+      else wsConnectionsMap.set(id, { ...conn, frameCount: 0 });
+    }
+    res.json({ ok: true, wsConnections: Array.from(wsConnectionsMap.values()) });
+  });
+
+  // Live TLS ClientHello / Cipher Probe
+  app.post('/api/privacy/tls-probe', async (req, res) => {
+    try {
+      const incoming = req.body as Partial<TlsFingerprintConfig> | undefined;
+      const activeTls = getActiveProfile().tlsFingerprint || createDefaultTlsFingerprint();
+      const targetConfig: TlsFingerprintConfig = incoming?.preset
+        ? {
+            enabled: incoming.enabled ?? true,
+            preset: incoming.preset,
+            minVersion: incoming.minVersion === 'TLSv1.3' ? 'TLSv1.3' : 'TLSv1.2',
+            maxVersion: incoming.maxVersion === 'TLSv1.2' ? 'TLSv1.2' : 'TLSv1.3',
+            ciphers: typeof incoming.ciphers === 'string' ? incoming.ciphers : activeTls.ciphers,
+            ecdhCurve: typeof incoming.ecdhCurve === 'string' ? incoming.ecdhCurve : activeTls.ecdhCurve,
+            sigalgs: typeof incoming.sigalgs === 'string' ? incoming.sigalgs : activeTls.sigalgs,
+            alpnProtocols: Array.isArray(incoming.alpnProtocols) ? incoming.alpnProtocols : activeTls.alpnProtocols,
+          }
+        : activeTls;
+      const result = await runLiveTlsFingerprintProbe(targetConfig);
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'TLS probe failed' });
     }
   });
 
@@ -1167,6 +1331,7 @@ export async function startWorkbenchServer(
         scrapeConfig: nextWorkspace.scrapeConfig,
         scriptMonitorConfig: nextWorkspace.scriptMonitorConfig,
         interceptorConfig: nextWorkspace.interceptorConfig,
+        oauthTokens: nextWorkspace.oauthTokens,
         extensions: nextWorkspace.extensions,
       });
       await chromium.launch(getActiveProfile(), nextWorkspace.plugins, '/sandbox/shop');

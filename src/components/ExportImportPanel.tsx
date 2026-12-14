@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, FileArchive, Upload } from 'lucide-react';
+import { Download, FileArchive, FileJson, FileTerminal, Upload } from 'lucide-react';
 import type { ExportBundle } from '../shared/types';
 
 interface ExportImportPanelProps {
@@ -7,6 +7,8 @@ interface ExportImportPanelProps {
   savedSessionCount: number;
   onExport: (passphrase?: string) => Promise<ExportBundle>;
   onDownloadHar: (includeSavedSessions: boolean) => void;
+  onDownloadPostman: () => void;
+  onDownloadShellScript: () => void;
   onImport: (bundle: unknown, passphrase?: string) => Promise<void>;
 }
 
@@ -15,6 +17,8 @@ export const ExportImportPanel: React.FC<ExportImportPanelProps> = ({
   savedSessionCount,
   onExport,
   onDownloadHar,
+  onDownloadPostman,
+  onDownloadShellScript,
   onImport,
 }) => {
   const [exportPassphrase, setExportPassphrase] = useState('');
@@ -150,6 +154,26 @@ export const ExportImportPanel: React.FC<ExportImportPanelProps> = ({
             >
               <FileArchive className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Download .HAR Archive</span>
+            </button>
+            <button
+              type="button"
+              data-testid="export-panel-postman-btn"
+              disabled={networkLogCount === 0}
+              onClick={onDownloadPostman}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[var(--border-strong)] bg-[var(--surface-elevated)] hover:border-[var(--accent)] font-mono text-xs text-[var(--ink)] uppercase disabled:opacity-45"
+            >
+              <FileJson className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Postman v2.1 (.json)</span>
+            </button>
+            <button
+              type="button"
+              data-testid="export-panel-shell-btn"
+              disabled={networkLogCount === 0}
+              onClick={onDownloadShellScript}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[var(--border-strong)] bg-[var(--surface-elevated)] hover:border-[var(--accent)] font-mono text-xs text-[var(--ink)] uppercase disabled:opacity-45"
+            >
+              <FileTerminal className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Replay Script (.sh)</span>
             </button>
             <a
               href={`/api/export/har?sessions=${includeSessionsInHar ? '1' : '0'}`}

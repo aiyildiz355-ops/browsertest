@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { parseAndValidateGraphQL } from '../src/shared/graphql';
+import { decodeJwtPreview, maskOAuthToken } from '../src/shared/oauth';
 
 const BASE_SANDBOX_CSS = `
   * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -62,6 +63,32 @@ export function registerSandboxRoutes(app: Express): void {
       ip: req.ip,
       headers: req.headers,
       cookies: req.headers.cookie || '',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.all('/api/sandbox/oauth-whoami', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const authHeader = String(req.headers.authorization || '').trim();
+    if (!authHeader) {
+      res.status(401).json({
+        authenticated: false,
+        message: 'No Authorization header received. Enable a matching token in OAuth Token Vault.',
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+    const spaceIdx = authHeader.indexOf(' ');
+    const scheme = spaceIdx > 0 ? authHeader.slice(0, spaceIdx) : 'Token';
+    const rawSecret = spaceIdx > 0 ? authHeader.slice(spaceIdx + 1) : authHeader;
+    const jwt = decodeJwtPreview(rawSecret);
+    res.json({
+      authenticated: true,
+      scheme,
+      tokenPreview: maskOAuthToken(rawSecret),
+      isJwt: jwt.isJwt,
+      claims: jwt.payload || null,
+      isExpired: jwt.isExpired ?? false,
       timestamp: new Date().toISOString(),
     });
   });
@@ -471,6 +498,7 @@ export function registerSandboxRoutes(app: Express): void {
       <h3 style="margin-top:0">Messaging & WebSockets</h3>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button class="btn" data-testid="lab-ws-btn" onclick="runWsPing()">Send WebSocket Ping</button>
+        <button class="btn btn-secondary" data-testid="lab-ws-binary-btn" onclick="runWsBinary()">Send WebSocket Binary</button>
         <button class="btn btn-secondary" data-testid="lab-msg-btn" onclick="runPostAndBc()">Emit postMessage & BC</button>
       </div>
       <div id="lab-ws-status" class="mono" style="margin-top:10px;color:#34d399;"></div>
@@ -485,10 +513,11 @@ export function registerSandboxRoutes(app: Express): void {
       <div id="lab-script-status" class="mono" style="margin-top:10px;color:#fbbf24;"></div>
     </div>
     <div class="card">
-      <h3 style="margin-top:0">GraphQL Operations</h3>
+      <h3 style="margin-top:0">GraphQL & OAuth API</h3>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button class="btn" data-testid="lab-gql-query-btn" onclick="runGraphQLQuery()">Run GraphQL Query</button>
         <button class="btn btn-secondary" data-testid="lab-gql-mutation-btn" onclick="runGraphQLMutation()">Run GraphQL Mutation</button>
+        <button class="btn btn-secondary" data-testid="lab-oauth-btn" onclick="runOAuthWhoAmI()">Test OAuth WhoAmI</button>
       </div>
       <div id="lab-gql-status" class="mono" style="margin-top:10px;color:#c084fc;"></div>
     </div>
@@ -501,10 +530,15 @@ export function registerSandboxRoutes(app: Express): void {
     return new Promise((resolve, reject) => {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       wsConn = new WebSocket(proto + '//' + location.host + '/ws-echo');
+      wsConn.binaryType = 'arraybuffer';
       wsConn.onopen = () => resolve(wsConn);
       wsConn.onerror = (err) => reject(err);
       wsConn.onmessage = (evt) => {
-        document.getElementById('lab-ws-status').textContent = 'WS Echo received: ' + evt.data;
+        if (evt.data instanceof ArrayBuffer) {
+          document.getElementById('lab-ws-status').textContent = 'WS Binary Echo received: ' + evt.data.byteLength + ' bytes';
+        } else {
+          document.getElementById('lab-ws-status').textContent = 'WS Echo received: ' + evt.data;
+        }
       };
     });
   }
@@ -514,9 +548,21 @@ export function registerSandboxRoutes(app: Express): void {
       const ws = await ensureWs();
       const msg = JSON.stringify({ event: 'qa-ws-ping', ts: Date.now() });
       ws.send(msg);
-      document.getElementById('lab-ws-status').textContent = 'WS sent: ' + msg;
+      document.getElementById('lab-ws-status').textContent = 'WS sent text: ' + msg;
     } catch (e) {
       document.getElementById('lab-ws-status').textContent = 'WS error: ' + e.message;
+    }
+  }
+
+  async function runWsBinary() {
+    try {
+      const ws = await ensureWs();
+      const encoder = new TextEncoder();
+      const payload = encoder.encode('PRISM-BIN\\x01\\x02\\x03ts=' + Date.now());
+      ws.send(payload.buffer);
+      document.getElementById('lab-ws-status').textContent = 'WS sent binary frame (' + payload.byteLength + ' bytes)';
+    } catch (e) {
+      document.getElementById('lab-ws-status').textContent = 'WS binary error: ' + e.message;
     }
   }
 
@@ -637,6 +683,14 @@ export function registerSandboxRoutes(app: Express): void {
     const payload = await res.json();
     document.getElementById('lab-gql-status').textContent =
       'Mutation CreateQAOrder -> order ' + (payload.data?.createOrder?.id || 'error');
+  }
+
+  async function runOAuthWhoAmI() {
+    const res = await fetch('/api/sandbox/oauth-whoami');
+    const data = await res.json();
+    document.getElementById('lab-gql-status').textContent = data.authenticated
+      ? 'OAuth Authorized (' + data.scheme + ' ' + data.tokenPreview + ')'
+      : 'OAuth 401: ' + data.message;
   }
 </script>
 </body></html>`);

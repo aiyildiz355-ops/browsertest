@@ -7,6 +7,7 @@ import WebSocket from 'ws';
 import { createDefaultInterceptorConfig } from '../src/shared/defaults';
 import { buildChromiumCandidatePaths } from '../src/shared/electronConfig';
 import { shouldInterceptRequest } from '../src/shared/interceptor';
+import { injectOAuthTokenHeader, redactAuthorizationHeaders } from '../src/shared/oauth';
 import {
   buildExtensionInitScripts,
   buildPrivacyInitScript,
@@ -15,6 +16,7 @@ import {
   normalizeNavigationUrl,
   shouldBlockScriptUrl,
 } from '../src/shared/rules';
+import { clampCpuThrottleRate, resolveCdpNetworkConditions } from '../src/shared/throttling';
 import type {
   BrowserProfile,
   BrowserTabInfo,
@@ -26,6 +28,7 @@ import type {
   MacroStep,
   MessagingRecord,
   NetworkLogEntry,
+  OAuthTokenEntry,
   PluginDefinition,
   RequestInterceptorConfig,
   SavedSessionState,
@@ -33,6 +36,9 @@ import type {
   ScriptCompilationEvent,
   ScriptMonitorConfig,
   StorageChangeRecord,
+  ThrottlingConfig,
+  WebSocketConnectionInfo,
+  WebSocketFrameEntry,
 } from '../src/shared/types';
 
 function resolveChromiumExecutable(): string {
@@ -222,7 +228,7 @@ interface TabSession {
   privacyInitScriptId: string | null;
   telemetryScriptId: string | null;
   extensionScriptId: string | null;
-  wsUrls: Map<string, string>;
+  wsUrls: Map<string, { url: string; createdAt: string; frameCount: number }>;
   cdpPendingRequests: Map<string, { url: string; method: string; startMs: number; headers: Record<string, string>; type: string; postData?: string }>;
 }
 
@@ -239,6 +245,7 @@ export class ChromiumEngine extends EventEmitter {
   private scrapeConfig: ScrapeConfig;
   private scriptMonitorConfig: ScriptMonitorConfig;
   private interceptorConfig: RequestInterceptorConfig;
+  private oauthTokens: OAuthTokenEntry[];
   private extensions: ChromiumExtension[];
   private isMacroRecording = false;
   private isAutomationRunning = false;
@@ -257,6 +264,7 @@ export class ChromiumEngine extends EventEmitter {
     initialScrapeConfig: ScrapeConfig;
     initialScriptMonitorConfig: ScriptMonitorConfig;
     initialInterceptorConfig?: RequestInterceptorConfig;
+    initialOAuthTokens?: OAuthTokenEntry[];
     initialExtensions: ChromiumExtension[];
   }) {
     super();
@@ -269,6 +277,7 @@ export class ChromiumEngine extends EventEmitter {
     this.scrapeConfig = options.initialScrapeConfig;
     this.scriptMonitorConfig = options.initialScriptMonitorConfig;
     this.interceptorConfig = options.initialInterceptorConfig || createDefaultInterceptorConfig();
+    this.oauthTokens = options.initialOAuthTokens || [];
     this.extensions = options.initialExtensions;
   }
 
@@ -845,7 +854,7 @@ export class ChromiumEngine extends EventEmitter {
             : 'Middleman Tunnel (Decrypted via CDP)',
           durationMs: Date.now() - pending.startMs,
           sizeBytes: resp.encodedDataLength || 0,
-          requestHeaders: pending.headers,
+          requestHeaders: redactAuthorizationHeaders(pending.headers),
           responseHeaders: resp.headers || {},
           requestBody: pending.postData,
         } satisfies NetworkLogEntry);
@@ -857,40 +866,88 @@ export class ChromiumEngine extends EventEmitter {
       const requestId = String(params.requestId || '');
       const url = String(params.url || '');
       if (requestId && url) {
-        tab.wsUrls.set(requestId, url);
+        const createdAt = new Date().toISOString();
+        tab.wsUrls.set(requestId, { url, createdAt, frameCount: 0 });
+        this.emit('ws-connection', {
+          id: requestId,
+          url,
+          status: 'open',
+          createdAt,
+          frameCount: 0,
+        } satisfies WebSocketConnectionInfo);
       }
     });
 
-    cdp.on('Network.webSocketFrameSent', (params: Record<string, unknown>) => {
+    const emitWsFrame = (direction: 'sent' | 'received', params: Record<string, unknown>) => {
       const requestId = String(params.requestId || '');
       const frame = params.response as { opcode?: number; payloadData?: string } | undefined;
+      const meta = tab.wsUrls.get(requestId);
+      const url = meta?.url || tab.url;
+      if (meta) {
+        meta.frameCount += 1;
+        this.emit('ws-connection', {
+          id: requestId,
+          url: meta.url,
+          status: 'open',
+          createdAt: meta.createdAt,
+          frameCount: meta.frameCount,
+        } satisfies WebSocketConnectionInfo);
+      }
+      const opcode = typeof frame?.opcode === 'number' ? frame.opcode : 1;
+      const isBinary = opcode === 2;
+      const rawData = String(frame?.payloadData || '');
+      const byteLength = isBinary
+        ? Buffer.from(rawData, 'base64').length
+        : Buffer.byteLength(rawData, 'utf8');
+      const timestamp = new Date().toISOString();
+
+      this.emit('ws-frame', {
+        id: `wsf-${++cdpLogSeq}`,
+        connectionId: requestId || 'ws-default',
+        timestamp,
+        direction,
+        url,
+        opcode,
+        format: isBinary ? 'binary' : 'text',
+        ...(isBinary
+          ? { payloadBase64: rawData.slice(0, 65536) }
+          : { payloadText: rawData.slice(0, 65536) }),
+        byteLength,
+      } satisfies WebSocketFrameEntry);
+
       this.emit('messaging', {
-        id: `ws-${++cdpLogSeq}`,
-        timestamp: new Date().toISOString(),
+        id: `ws-${cdpLogSeq}`,
+        timestamp,
         transport: 'websocket',
-        direction: 'sent',
-        url: tab.wsUrls.get(requestId) || tab.url,
-        opcode: frame?.opcode !== undefined ? String(frame.opcode) : 'text',
-        payload: String(frame?.payloadData || '').slice(0, 1000),
+        direction,
+        url,
+        opcode: isBinary ? 'binary(2)' : String(opcode),
+        payload: isBinary ? `[Binary ${byteLength} bytes] base64:${rawData.slice(0, 240)}` : rawData.slice(0, 1000),
       } satisfies MessagingRecord);
+    };
+
+    cdp.on('Network.webSocketFrameSent', (params: Record<string, unknown>) => {
+      emitWsFrame('sent', params);
     });
 
     cdp.on('Network.webSocketFrameReceived', (params: Record<string, unknown>) => {
-      const requestId = String(params.requestId || '');
-      const frame = params.response as { opcode?: number; payloadData?: string } | undefined;
-      this.emit('messaging', {
-        id: `ws-${++cdpLogSeq}`,
-        timestamp: new Date().toISOString(),
-        transport: 'websocket',
-        direction: 'received',
-        url: tab.wsUrls.get(requestId) || tab.url,
-        opcode: frame?.opcode !== undefined ? String(frame.opcode) : 'text',
-        payload: String(frame?.payloadData || '').slice(0, 1000),
-      } satisfies MessagingRecord);
+      emitWsFrame('received', params);
     });
 
     cdp.on('Network.webSocketClosed', (params: Record<string, unknown>) => {
-      tab.wsUrls.delete(String(params.requestId || ''));
+      const requestId = String(params.requestId || '');
+      const meta = tab.wsUrls.get(requestId);
+      if (meta) {
+        this.emit('ws-connection', {
+          id: requestId,
+          url: meta.url,
+          status: 'closed',
+          createdAt: meta.createdAt,
+          closedAt: new Date().toISOString(),
+          frameCount: meta.frameCount,
+        } satisfies WebSocketConnectionInfo);
+        tab.wsUrls.delete(requestId);
+      }
     });
 
     // Script compilation / generation / build detection via V8 Debugger.scriptParsed
@@ -969,6 +1026,8 @@ export class ChromiumEngine extends EventEmitter {
           return;
         }
 
+        const oauthOutcome = injectOAuthTokenHeader(reqUrl, req?.headers || {}, this.oauthTokens);
+
         if (this.interceptorConfig.enabled && shouldInterceptRequest(reqUrl, reqMethod, this.interceptorConfig)) {
           const item: InterceptedRequest = {
             requestId,
@@ -977,11 +1036,21 @@ export class ChromiumEngine extends EventEmitter {
             method: reqMethod,
             url: reqUrl,
             resourceType,
-            headers: req?.headers || {},
+            headers: oauthOutcome.headers,
             postData: typeof req?.postData === 'string' ? req.postData : undefined,
           };
           this.pendingIntercepts.set(requestId, { item, cdp });
           this.emit('intercepts-changed', this.getPendingIntercepts());
+          return;
+        }
+
+        if (oauthOutcome.matchedToken) {
+          await cdp.send('Fetch.continueRequest', {
+            requestId,
+            headers: Object.entries(oauthOutcome.headers)
+              .filter(([k]) => k.trim().length > 0)
+              .map(([name, value]) => ({ name, value: String(value) })),
+          });
           return;
         }
 
@@ -1101,12 +1170,16 @@ export class ChromiumEngine extends EventEmitter {
       headers: buildProfileExtraHeaders(profile),
     });
 
-    await tab.cdp.send('Network.emulateNetworkConditions', {
-      offline: profile.offlineMode,
-      latency: 0,
-      downloadThroughput: -1,
-      uploadThroughput: -1,
-    });
+    try {
+      await tab.cdp.send('Emulation.setCPUThrottlingRate', {
+        rate: clampCpuThrottleRate(profile.throttling?.cpuRate),
+      });
+    } catch {
+      // Ignore if CPU throttling unsupported in older target
+    }
+
+    const netConditions = resolveCdpNetworkConditions(profile.throttling, profile.offlineMode);
+    await tab.cdp.send('Network.emulateNetworkConditions', netConditions);
 
     // Update privacy + plugin init script
     if (tab.privacyInitScriptId) {
@@ -1153,9 +1226,10 @@ export class ChromiumEngine extends EventEmitter {
       tab.extensionScriptId = addedExt?.identifier || null;
     }
 
-    // Enable or disable CDP Fetch for Request Interceptor or Script URL blocking
+    // Enable or disable CDP Fetch for Request Interceptor, OAuth Vault injection, or Script URL blocking
+    const hasActiveOAuth = this.oauthTokens.some((t) => t.enabled && t.accessToken.trim().length > 0);
     try {
-      if (this.interceptorConfig.enabled) {
+      if (this.interceptorConfig.enabled || hasActiveOAuth) {
         await tab.cdp.send('Fetch.enable', {
           patterns: [{ urlPattern: '*', requestStage: 'Request' }],
         });
@@ -1168,6 +1242,24 @@ export class ChromiumEngine extends EventEmitter {
       }
     } catch {
       // Ignore if Fetch wasn't enabled
+    }
+  }
+
+  public async setThrottling(throttling: ThrottlingConfig): Promise<void> {
+    this.activeProfile = {
+      ...this.activeProfile,
+      throttling,
+      offlineMode: throttling.networkPreset === 'offline',
+    };
+    const netConditions = resolveCdpNetworkConditions(throttling, this.activeProfile.offlineMode);
+    const cpuRate = clampCpuThrottleRate(throttling.cpuRate);
+    for (const tab of this.tabs) {
+      try {
+        await tab.cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
+        await tab.cdp.send('Network.emulateNetworkConditions', netConditions);
+      } catch {
+        // Ignore tab closing race
+      }
     }
   }
 
@@ -1184,6 +1276,7 @@ export class ChromiumEngine extends EventEmitter {
     scrapeConfig?: ScrapeConfig;
     scriptMonitorConfig?: ScriptMonitorConfig;
     interceptorConfig?: RequestInterceptorConfig;
+    oauthTokens?: OAuthTokenEntry[];
     extensions?: ChromiumExtension[];
   }): Promise<void> {
     if (options.scrapeConfig) this.scrapeConfig = options.scrapeConfig;
@@ -1195,6 +1288,7 @@ export class ChromiumEngine extends EventEmitter {
         await this.forwardAllIntercepts();
       }
     }
+    if (options.oauthTokens) this.oauthTokens = options.oauthTokens;
     if (options.extensions) this.extensions = options.extensions;
     for (const tab of this.tabs) {
       await this.applySettingsToTab(tab);

@@ -4,6 +4,8 @@ import { Video, Square } from 'lucide-react';
 export type WorkbenchTab =
   | 'browser'
   | 'graphql'
+  | 'websocket'
+  | 'oauth'
   | 'scraper'
   | 'scripts'
   | 'extensions'
